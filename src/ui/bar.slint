@@ -19,16 +19,87 @@ export component StatusBarWindow inherits Window {
     x: 0;
     y: 0;
     width: 1366px;
-    height: Theme.bar-height;
+    // Cuerpo de la barra + franja inferior donde bajan las curvas cóncavas.
+    height: Theme.bar-height + Theme.bar-taper;
 
     callback media_play_pause();
     callback media_next();
     callback media_previous();
 
     Rectangle {
-        min-height: Theme.bar-height;
+        // Tamaño explícito: sin esto Slint centra el contenido cuando la
+        // ventana es más alta que los hijos, y las curvas quedan fuera.
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
 
+        // Fondo de una sola pieza: cuerpo rectangular y, en los extremos,
+        // las curvas cóncavas que bajan hasta el borde de la pantalla.
+        // Mismo color en todo el trazo para que se lea como una barra sola.
+        Path {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            fill: #161616ca;
+
+            property <length> w: parent.width;
+            property <length> body: Theme.bar-height;
+            property <length> taper: Theme.bar-taper;
+
+            MoveTo {
+                x: 0;
+                y: 0;
+            }
+
+            LineTo {
+                x: w / 1px;
+                y: 0;
+            }
+
+            LineTo {
+                x: w / 1px;
+                y: (body + taper) / 1px;
+            }
+
+            // Curva derecha: de la punta en el borde a la base del cuerpo.
+            ArcTo {
+                x: (w - taper) / 1px;
+                y: body / 1px;
+                radius-x: taper / 1px;
+                radius-y: taper / 1px;
+                large-arc: false;
+                sweep: false;
+            }
+
+            LineTo {
+                x: taper / 1px;
+                y: body / 1px;
+            }
+
+            // Curva izquierda: de la base del cuerpo a la punta en el borde.
+            ArcTo {
+                x: 0;
+                y: (body + taper) / 1px;
+                radius-x: taper / 1px;
+                radius-y: taper / 1px;
+                large-arc: false;
+                sweep: false;
+            }
+
+            Close { }
+        }
+
+        // Contenido de la barra. `y: 0` explícito: sin él Slint lo centra
+        // en el surface y los widgets se salen. El cross-axis centrado deja
+        // el 1px de aire arriba y abajo de los widgets de 28px.
         HorizontalLayout {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: Theme.bar-height;
+            cross-axis-alignment: center;
             spacing: 0px;
             padding-left: 10px;
             padding-right: 10px;

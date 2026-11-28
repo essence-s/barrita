@@ -28,6 +28,8 @@ export global Theme {
 
     // Surface hierarchy (de menor a mayor elevación)
     in-out property <color> surface: #161616f4;
+    // Fondo de la barra y de sus lados cóncavos: una sola pieza, un solo color.
+    in-out property <color> bar-surface: #161616f5;
     in-out property <color> on-surface: #e6e6e6;
     in-out property <color> surface-dim: #0f0f0f;
     in-out property <color> surface-bright: #2e2e2e;
@@ -59,7 +61,11 @@ export global Theme {
     in-out property <color> dominant-3: #141414;
 
     // Layout
-    in-out property <length> bar-height: 36px;
+    // Alto de la barra = widget más alto (28px) + 1px de aire arriba y abajo.
+    in-out property <length> bar-height: 30px;
+    // Alto/ancho de la curva cóncava que baja en los extremos de la barra.
+    // No define el aire con las apps: eso lo fija la zona exclusiva en lib.rs.
+    in-out property <length> bar-taper: 15px;
     in-out property <length> icon-size: 16px;
     in-out property <length> spacing: 8px;
     in-out property <length> radius-sm: 4px;
