@@ -42,7 +42,7 @@ export component StatusBarWindow inherits Window {
             y: 0;
             width: parent.width;
             height: parent.height;
-            fill: #161616ca;
+            fill: Theme.bar-surface;
 
             property <length> w: parent.width;
             property <length> body: Theme.bar-height;
@@ -142,7 +142,7 @@ export component StatusBarWindow inherits Window {
                     Rectangle {
                         height: 28px;
                         border-radius: 14px;
-                        background: Theme.surface;
+                        background: Theme.bar-item-surface;
 
                         VerticalLayout {
                             alignment: center;

@@ -29,7 +29,12 @@ export global Theme {
     // Surface hierarchy (de menor a mayor elevación)
     in-out property <color> surface: #161616f4;
     // Fondo de la barra y de sus lados cóncavos: una sola pieza, un solo color.
-    in-out property <color> bar-surface: #161616f5;
+    // Lo difumina Hyprland (layerrule "barrita").
+    in-out property <color> bar-surface: #161616ca;
+    // Fondo de cada elemento de la barra: transparente para dejar ver el blur.
+    in-out property <color> bar-item-surface: #00000000;
+    // Highlight sutil al pasar el puntero sobre un elemento.
+    in-out property <color> bar-item-hover: #ffffff14;
     in-out property <color> on-surface: #e6e6e6;
     in-out property <color> surface-dim: #0f0f0f;
     in-out property <color> surface-bright: #2e2e2e;
