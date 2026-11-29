@@ -9,17 +9,29 @@ export component LogoWidget {
         alignment: center;
 
         Rectangle {
-            width: 28px;
-            height: 28px;
-            border-radius: 14px;
-            border-width: 2px;
-            border-color: touch_area.has-hover ? #ffffff42 : transparent;
+            width: Theme.capsule-height;
+            height: Theme.capsule-height;
+            border-radius: Theme.capsule-radius;
             background: touch_area.has-hover ? Theme.bar-item-hover : Theme.bar-item-surface;
+            animate background {
+                duration: 120ms;
+                easing: ease-out;
+            }
 
-            Image {
-                source: @image-url("../../assets/icon.svg");
-                width: 16px;
-                height: 16px;
+            VerticalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+
+                HorizontalLayout {
+                    alignment: center;
+
+                    Image {
+                        source: @image-url("../../assets/icon.svg");
+                        width: 16px;
+                        height: 16px;
+                    }
+                }
             }
         }
     }

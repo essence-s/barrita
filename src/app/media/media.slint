@@ -20,9 +20,9 @@ export component MediaWidget {
     HorizontalLayout {
         horizontal-stretch: 0;
         alignment: center;
-        height: 28px;
+        height: Theme.capsule-height;
 
-        TouchArea {
+        media_touch := TouchArea {
             // Hover abre el control center (con dwell en Rust).
             changed has-hover => {
                 if (self.has-hover) {
@@ -32,23 +32,37 @@ export component MediaWidget {
                 }
             }
 
+            // Cápsula central: mismo lenguaje Material que el resto de la
+            // barra (hairline + state layer), con el diseño interno intacto.
             Rectangle {
-                background: Theme.bar-item-surface;
-                border-radius: 20px;
+                height: Theme.capsule-height;
+                background: media_touch.has-hover ? Theme.bar-item-hover : Theme.bar-item-surface;
+                border-radius: Theme.capsule-radius;
+                animate background {
+                    duration: 120ms;
+                    easing: ease-out;
+                }
 
+                // height 100%: sin esto el contenido queda pegado arriba
+                // (un layout dentro de un Rectangle no se estira solo).
                 HorizontalLayout {
+                    height: 100%;
                     alignment: center;
+                    cross-axis-alignment: center;
                     spacing: 6px;
-                    padding: 2px;
+                    padding-top: 2px;
+                    padding-bottom: 2px;
+                    padding-left: 4px;
+                    padding-right: 4px;
 
                     VerticalLayout {
                         alignment: center;
                         padding-left: 1px;
 
                         Rectangle {
-                            width: 22px;
-                            height: 22px;
-                            border-radius: 11px;
+                            width: 20px;
+                            height: 20px;
+                            border-radius: 10px;
                             background: Theme.surface-container-highest;
                             drop-shadow-color: #00000079;
                             drop-shadow-offset-y: 1px;
@@ -178,9 +192,9 @@ export component MediaWidget {
                         padding-right: 1px;
 
                         Rectangle {
-                            width: 22px;
-                            height: 22px;
-                            border-radius: 11px;
+                            width: 20px;
+                            height: 20px;
+                            border-radius: 10px;
                             background: Theme.surface-container-highest;
                             drop-shadow-color: #00000079;
                             drop-shadow-offset-y: 1px;

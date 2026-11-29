@@ -28,13 +28,17 @@ export global Theme {
 
     // Surface hierarchy (de menor a mayor elevación)
     in-out property <color> surface: #161616f4;
-    // Fondo de la barra y de sus lados cóncavos: una sola pieza, un solo color.
-    // Lo difumina Hyprland (layerrule "barrita").
-    in-out property <color> bar-surface: #161616ca;
-    // Fondo de cada elemento de la barra: transparente para dejar ver el blur.
-    in-out property <color> bar-item-surface: #00000000;
-    // Highlight sutil al pasar el puntero sobre un elemento.
-    in-out property <color> bar-item-hover: #ffffff14;
+    // Placa de la barra: translúcida para que Hyprland difumine lo de atrás
+    // (layerrule "barrita"). Las cápsulas van encima de esta placa.
+    in-out property <color> bar-surface: #0f0f14a3;
+    // Cápsula (pill) de cada grupo de widgets, estilo surface-container de M3.
+    // Sin borde: como en ChromeOS/Android, la píldora se separa solo por el
+    // relleno tonal y el aire entre cápsulas.
+    in-out property <color> bar-item-surface: #ffffff12;
+    // State layer al pasar el puntero (Material: overlay blanco ~8-14%).
+    in-out property <color> bar-item-hover: #ffffff28;
+    // Divisor interno de una cápsula (hora | fecha). No es borde de cápsula.
+    in-out property <color> bar-item-divider: #ffffff26;
     in-out property <color> on-surface: #e6e6e6;
     in-out property <color> surface-dim: #0f0f0f;
     in-out property <color> surface-bright: #2e2e2e;
@@ -66,11 +70,20 @@ export global Theme {
     in-out property <color> dominant-3: #141414;
 
     // Layout
-    // Alto de la barra = widget más alto (28px) + 1px de aire arriba y abajo.
-    in-out property <length> bar-height: 30px;
-    // Alto/ancho de la curva cóncava que baja en los extremos de la barra.
-    // No define el aire con las apps: eso lo fija la zona exclusiva en lib.rs.
+    // Barra Material 3: placa con blur y cápsulas flotantes separadas por aire.
+    // Alto del cuerpo = cápsula (26) + 4px de aire arriba y abajo (paso de 4
+    // de Material, el mismo aire que usan las píldoras de Android).
+    in-out property <length> bar-height: 34px;
+    // Franja que baja en los extremos con la curva cóncava. No define el aire
+    // con las apps: eso lo fija la zona exclusiva en lib.rs.
     in-out property <length> bar-taper: 15px;
+    // Aire entre los extremos de la placa y la primera/última cápsula.
+    in-out property <length> bar-padding: 8px;
+    // Altura de las cápsulas: pill completa (radio = mitad de la altura).
+    in-out property <length> capsule-height: 26px;
+    in-out property <length> capsule-radius: 13px;
+    // Aire entre cápsulas.
+    in-out property <length> capsule-gap: 6px;
     in-out property <length> icon-size: 16px;
     in-out property <length> spacing: 8px;
     in-out property <length> radius-sm: 4px;

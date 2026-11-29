@@ -28,7 +28,7 @@ slint-layer-shell = { git = "https://github.com/essence-s/slint-layer-shell" }
 
 Reglas que ya costaron un bug (el widget de media no abría el panel):
 
-- **Margen superior = alto de la barra.** `exclusive_zone(-1)` pega el surface al borde de la pantalla: con `margins(0,...)` arranca en `y=0`, tapa la barra y su `TouchArea` se come el input de los widgets aunque el panel esté cerrado. Con `margins(36,...)` (alto de barra) queda justo debajo y la barra sigue clickeable.
+- **Margen superior = alto de la barra.** `exclusive_zone(-1)` pega el surface al borde de la pantalla: con `margins(0,...)` arranca en `y=0`, tapa la barra y su `TouchArea` se come el input de los widgets aunque el panel esté cerrado. Con `margins(34,...)` (alto de barra) queda justo debajo y la barra sigue clickeable.
 - **Reveal por estado, no por hover del panel.** Al abrir, el puntero está en la barra, así que `has-hover` del panel es `false` y el contenido queda fuera del surface (invisible para siempre). Se anima con `y: ControlCenterAdapter.is-open ? 0px : -root.height`.
 - **`is-open` se escribe en la instancia del panel.** Los globals de Slint son **por-window**: setearlo desde `StatusBarWindow` no mueve nada. El controller recibe `slint::Weak<crate::ControlCenter>` (mismo patrón que `popup.as_weak()` para el tray) y lo usa para el estado que dibuja el .slint.
 - **Mostrar y después marcar el estado.** `show_again()` y recién 16ms después `is-open = true`, si no la animación aparece ya terminada; al cerrar, `is-open = false`, animar (200ms) y ocultar a los 210ms.
@@ -48,6 +48,29 @@ TouchArea {
 ```
 
 En Rust: dwell de 120ms antes de abrir (no se abre al pasar de camino), gracia de 400ms al salir cancelada por `ControlCenterAdapter.panel-hover(true)` cuando el puntero entra al panel, y el click sigue funcionando como toggle. Los timers (`Timer` single-shot) viven en `thread_local` y los callbacks corren en el hilo de UI.
+
+## Barra Material 3 (placa + cápsulas)
+
+La barra es una placa translúcida que Hyprland difumina (`layerrule` sobre el
+namespace `barrita`) con **cápsulas independientes** por grupo de widgets,
+estilo Material 3 / ChromeOS: pill completa y state layer al hover, **sin
+borde** (ChromeOS/Android no dibujan hairline en las píldoras; la separación
+la dan el relleno tonal y el aire). Tokens en `src/ui/styles/theme.slint`:
+
+- `bar-surface` — placa; su alpha es lo que deja ver el blur del compositor.
+- `bar-item-surface` / `bar-item-hover` — relleno y state layer de cada
+  cápsula.
+- `capsule-height` (26), `capsule-radius` (13), `capsule-gap` (6),
+  `bar-padding` (8).
+- Surface = `bar-height` (34) + `bar-taper` (15, curvas cóncavas de los
+  extremos); zona exclusiva 41, que deja 7px de aire entre la barra y las
+  ventanas. El input se recorta al cuerpo (`subtract_input_region` de todo el
+  surface + `add_input_region` de los 34px), si no la franja de curvas se come
+  los clicks sobre las ventanas.
+
+El widget de media conserva su diseño interno (carátula, controles) y solo
+adopta el relleno de cápsula; el resto de los widgets son cápsulas
+simples, no una cápsula dentro de otra.
 
 ## Widget Architecture Pattern
 

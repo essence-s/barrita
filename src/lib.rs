@@ -13,27 +13,27 @@ use slint_layer_shell::{
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let _cfg = config::load_or_create_config();
 
-    // Alto del surface = cuerpo (30) + franja de las curvas cóncavas (15),
-    // para que la curva no quede recortada. La zona exclusiva, en cambio,
-    // deja 7px de aire: las ventanas arrancan ahí y la curva cae sobre la
-    // esquina redondeada de la ventana (transparente).
+    // Alto del surface = cuerpo (34) + franja de las curvas cóncavas (15),
+    // para que la curva no quede recortada. La zona exclusiva deja 7px de
+    // aire: las ventanas arrancan ahí y la curva cae sobre su esquina
+    // redondeada (transparente).
     let bar_conf = WindowConf::builder()
         .width(1366_u32)
-        .height(45_u32)
+        .height(49_u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
-        .exclusive_zone(37)
+        .exclusive_zone(41)
         .layer_type(LayerType::Top)
         .build()
         .unwrap();
 
-    // Margen superior = alto de la barra (30): con margins(0,...) el surface
+    // Margen superior = alto de la barra (34): con margins(0,...) el surface
     // arranca en y=0, tapa la barra y su TouchArea se come el input de los
     // widgets (el de media incluido) aunque el panel esté cerrado.
     let ctrl_conf = WindowConf::builder()
         .width(800_u32)
         .height(450_u32)
         .anchor_1(LayerAnchor::TOP)
-        .margins(30, 0, 0, 0)
+        .margins(34, 0, 0, 0)
         .exclusive_zone(-1)
         .layer_type(LayerType::Top)
         .build()
@@ -43,7 +43,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .width(200_u32)
         .height(200_u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::RIGHT)
-        .margins(30, 0, 0, 4)
+        .margins(34, 0, 0, 4)
         .exclusive_zone(-1)
         .layer_type(LayerType::Top)
         .build()
@@ -53,7 +53,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .width(300_u32)
         .height(500_u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::RIGHT)
-        .margins(34, 0, 0, 8)
+        .margins(38, 0, 0, 8)
         .exclusive_zone(-1)
         .layer_type(LayerType::Overlay)
         .build()
@@ -65,7 +65,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .width(190_u32)
         .height(72_u32)
         .anchor_1(LayerAnchor::TOP)
-        .margins(38, 0, 0, 0)
+        .margins(42, 0, 0, 0)
         .exclusive_zone(-1)
         .layer_type(LayerType::Overlay)
         .build()
@@ -95,11 +95,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let bar = StatusBarWindowWl::spawn("barrita", bar_conf);
 
-    // Input solo sobre el cuerpo de la barra: sin esto el surface de 51px
+    // Input solo sobre el cuerpo de la barra: sin esto el surface de 49px
     // se come los clicks de los 15px de la franja cóncava sobre las ventanas.
     let bar_handler = bar.get_handler();
-    bar_handler.subtract_input_region(0, 0, 1366, 45);
-    bar_handler.add_input_region(0, 0, 1366, 30);
+    bar_handler.subtract_input_region(0, 0, 1366, 49);
+    bar_handler.add_input_region(0, 0, 1366, 34);
     let ctrl = ControlCenterWl::spawn("control-center", ctrl_conf);
     let popup = TrayPopupWl::spawn("tray-popup", popup_conf);
     let notif = NotificationPopupWl::spawn("notification-popup", notif_conf);

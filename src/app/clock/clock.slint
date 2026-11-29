@@ -10,53 +10,40 @@ export component ClockWidget {
         alignment: center;
 
         Rectangle {
-            height: 28px;
-            border-radius: 14px;
+            height: Theme.capsule-height;
+            border-radius: Theme.capsule-radius;
             background: Theme.bar-item-surface;
 
-            VerticalLayout {
+            HorizontalLayout {
+                height: 100%;
                 alignment: center;
-                padding: 3px;
+                cross-axis-alignment: center;
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 6px;
 
+                Text {
+                    text: ClockAdapter.current-time;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-size;
+                    font-weight: 500;
+                    color: Theme.on-surface;
+                    vertical-alignment: center;
+                }
+
+                // Divisor de 1px (M3: separación por hairline, no por color).
                 Rectangle {
-                    height: 22px;
-                    border-radius: 11px;
-                    // background: Theme.surface-container-high;
-                    // drop-shadow-color: #00000079;
-                    // drop-shadow-offset-y: 1px;
-                    // drop-shadow-offset-x: 1px;
-                    // drop-shadow-blur: 3px;
+                    width: 1px;
+                    height: 12px;
+                    background: Theme.bar-item-divider;
+                }
 
-                    HorizontalLayout {
-                        spacing: 4px;
-                        alignment: center;
-                        padding-left: 10px;
-                        padding-right: 10px;
-
-                        Text {
-                            text: ClockAdapter.current-time;
-                            font-family: Theme.font-family;
-                            font-size: Theme.font-size;
-                            color: Theme.on-surface;
-                            vertical-alignment: center;
-                        }
-
-                        Text {
-                            text: "|";
-                            font-family: Theme.font-family;
-                            font-size: Theme.font-size;
-                            color: #7b7b7b34;
-                            vertical-alignment: center;
-                        }
-
-                        Text {
-                            text: ClockAdapter.current-date;
-                            font-family: Theme.font-family;
-                            font-size: Theme.font-size;
-                            color: Theme.on-surface;
-                            vertical-alignment: center;
-                        }
-                    }
+                Text {
+                    text: ClockAdapter.current-date;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-size;
+                    color: Theme.on-surface-variant;
+                    vertical-alignment: center;
                 }
             }
         }

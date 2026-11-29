@@ -20,54 +20,41 @@ export global TrayAdapter {
 }
 
 export component TrayWidget inherits Rectangle {
-    min-height: 28px;
+    height: Theme.capsule-height;
+    // Sin iconos no se dibuja la cápsula vacía (el layout la colapsa).
+    visible: TrayAdapter.item-count > 0;
 
-    Rectangle {
-        height: 28px;
-        border-radius: 14px;
-        background: Theme.bar-item-surface;
+    background: Theme.bar-item-surface;
+    border-radius: Theme.capsule-radius;
 
-        VerticalLayout {
-            alignment: center;
-            padding: 3px;
+    HorizontalLayout {
+        height: 100%;
+        alignment: center;
+        cross-axis-alignment: center;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
 
-            Rectangle {
-                height: 22px;
-                border-radius: 11px;
-                // background: Theme.surface-container-high;
-                // drop-shadow-color: #00000079;
-                // drop-shadow-offset-y: 1px;
-                // drop-shadow-offset-x: 1px;
-                // drop-shadow-blur: 3px;
+        for i in TrayAdapter.item-count: Rectangle {
+            visible: i < TrayAdapter.item-icons.length;
+            width: 18px;
+            height: 18px;
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: center;
-                    padding-left: 10px;
-                    padding-right: 10px;
+            Image {
+                source: TrayAdapter.item-icons[i];
+                width: 18px;
+                height: 18px;
+                image-fit: contain;
+            }
 
-                    for i in TrayAdapter.item-count: Rectangle {
-                        visible: i < TrayAdapter.item-icons.length;
-                        width: 18px;
-
-                        Image {
-                            source: TrayAdapter.item-icons[i];
-                            width: 18px;
-                            height: 18px;
-                            image-fit: contain;
-                        }
-
-                        TouchArea {
-                            clicked => { TrayAdapter.right-clicked(i); }
-                            // clicked => { TrayAdapter.item-clicked(i); }
-                            // pointer-event(event) => {
-                            //     if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
-                            //         TrayAdapter.right-clicked(i);
-                            //     }
-                            // }
-                        }
-                    }
-                }
+            TouchArea {
+                clicked => { TrayAdapter.right-clicked(i); }
+                // clicked => { TrayAdapter.item-clicked(i); }
+                // pointer-event(event) => {
+                //     if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                //         TrayAdapter.right-clicked(i);
+                //     }
+                // }
             }
         }
     }
