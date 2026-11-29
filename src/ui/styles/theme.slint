@@ -32,8 +32,6 @@ export global Theme {
     // (layerrule "barrita"). Las cápsulas van encima de esta placa.
     in-out property <color> bar-surface: #0f0f14a3;
     // Cápsula (pill) de cada grupo de widgets, estilo surface-container de M3.
-    // Sin borde: como en ChromeOS/Android, la píldora se separa solo por el
-    // relleno tonal y el aire entre cápsulas.
     in-out property <color> bar-item-surface: #ffffff12;
     // State layer al pasar el puntero (Material: overlay blanco ~8-14%).
     in-out property <color> bar-item-hover: #ffffff28;
@@ -71,8 +69,7 @@ export global Theme {
 
     // Layout
     // Barra Material 3: placa con blur y cápsulas flotantes separadas por aire.
-    // Alto del cuerpo = cápsula (26) + 4px de aire arriba y abajo (paso de 4
-    // de Material, el mismo aire que usan las píldoras de Android).
+    // Alto del cuerpo = cápsula (26) + 4px de aire arriba y abajo
     in-out property <length> bar-height: 34px;
     // Franja que baja en los extremos con la curva cóncava. No define el aire
     // con las apps: eso lo fija la zona exclusiva en lib.rs.
@@ -91,8 +88,6 @@ export global Theme {
     in-out property <length> radius-lg: 14px;
 
     // Font
-    // 12px: texto de la barra de estado de Android. A 14px las fechas y la
-    // hora se veían gruesas para la cápsula de 26px.
     in-out property <string> font-family: "Rubik";
     in-out property <string> icon-font-family: "Material Symbols Rounded";
     in-out property <length> font-size: 12px;

@@ -53,8 +53,8 @@ En Rust: dwell de 120ms antes de abrir (no se abre al pasar de camino), gracia d
 
 La barra es una placa translúcida que Hyprland difumina (`layerrule` sobre el
 namespace `barrita`) con **cápsulas independientes** por grupo de widgets,
-estilo Material 3 / ChromeOS: pill completa y state layer al hover, **sin
-borde** (ChromeOS/Android no dibujan hairline en las píldoras; la separación
+estilo Material 3 : pill completa y state layer al hover, **sin
+borde** no dibujan hairline en las píldoras; la separación
 la dan el relleno tonal y el aire). Tokens en `src/ui/styles/theme.slint`:
 
 - `bar-surface` — placa; su alpha es lo que deja ver el blur del compositor.
