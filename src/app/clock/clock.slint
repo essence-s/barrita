@@ -20,13 +20,20 @@ export component ClockWidget {
                 cross-axis-alignment: center;
                 padding-left: 10px;
                 padding-right: 10px;
+                // Skia dibuja los glifos ~1px por debajo del centro de la
+                // línea; padding simétrico arriba/abajo igual que media para
+                // que quede ópticamente centrado en la cápsula.
+                padding-top: 2px;
+                padding-bottom: 2px;
                 spacing: 6px;
 
+                // Hora: peso 500, el mismo del reloj de Android. A 600 y 14px
+                // se veía pesada para la cápsula de 26px.
                 Text {
                     text: ClockAdapter.current-time;
                     font-family: Theme.font-family;
                     font-size: Theme.font-size;
-                    font-weight: 500;
+                    font-weight: 300;
                     color: Theme.on-surface;
                     vertical-alignment: center;
                 }
@@ -38,11 +45,14 @@ export component ClockWidget {
                     background: Theme.bar-item-divider;
                 }
 
+                // Fecha: mismo tamaño, un tono por debajo de la hora pero sin
+                // caer a gris apagado (#c6c6c6 en vez de on-surface-variant).
                 Text {
                     text: ClockAdapter.current-date;
                     font-family: Theme.font-family;
                     font-size: Theme.font-size;
-                    color: Theme.on-surface-variant;
+                    font-weight: 300;
+                    color: #c6c6c6;
                     vertical-alignment: center;
                 }
             }

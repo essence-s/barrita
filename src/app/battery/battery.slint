@@ -8,37 +8,93 @@ export global BatteryAdapter {
 }
 
 export component BatteryWidget {
+    // Batería estilo Android 16 / One UI: cuerpo sólido sin borde (solo el
+    // relleno gris de la pista), el nivel crece de izquierda a derecha y el
+    // número del porcentaje va centrado dentro, sin el signo `%`.
+    // Proporciones del glifo `battery_android_full` llevadas a 13px de alto.
+    private property <length> body-w: 24px;
+    private property <length> body-h: 13px;
+    private property <length> body-radius: 4px;
+    private property <length> nub-w: 2px;
+    private property <length> nub-h: 6px;
+    private property <length> nub-gap: 1.5px;
+    private property <length> fill-w: root.body-w * BatteryAdapter.level / 100;
+
+    private property <color> tint:
+        BatteryAdapter.charging ? #90ee90 :
+        BatteryAdapter.low ? #ff4444 : Theme.on-surface;
+    // Pista sin llenar: el mismo tono apagado, sin contorno.
+    private property <color> track: #e6e6e64d;
 
     VerticalLayout {
         alignment: center;
 
-        // 22px para entrar en la cápsula de 26 con aire arriba/abajo.
-        // El relleno usa las mismas proporciones que el svg de 26px
-        // (x 3/26, y 8/26, ancho 15/26, alto 6/26) para escalar con el icono.
         Rectangle {
-            width: 22px;
-            height: 22px;
+            width: root.body-w + root.nub-gap + root.nub-w;
+            height: root.body-h;
+            background: transparent;
 
             Rectangle {
-                x: parent.width * 3 / 26;
-                y: parent.height * 8 / 26;
-                width: (BatteryAdapter.level * parent.width * 15) / 2600;
-                height: parent.height * 6 / 26;
-                background: BatteryAdapter.low ? #ff4444 : (BatteryAdapter.charging ? #90EE90 : Theme.on-surface);
+                width: root.body-w;
+                height: root.body-h;
+                border-radius: root.body-radius;
+                background: root.track;
                 clip: true;
+
+                // Número sobre la pista: se ve en la parte que aún no se llenó.
+                Text {
+                    width: 100%;
+                    height: 100%;
+                    text: "\{BatteryAdapter.level}";
+                    color: #ffffff;
+                    font-family: Theme.font-family;
+                    font-size: 9px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                // Nivel: crece desde la izquierda y lo recorta la forma
+                // redondeada del cuerpo. Así el borde derecho queda plano
+                // mientras se llena y se redondea solo al llegar al 100%.
+                Rectangle {
+                    x: 0;
+                    width: root.fill-w;
+                    height: 100%;
+                    background: root.tint;
+                }
+
+                // Número sobre el nivel, recortado al ancho lleno para que el
+                // texto cambie de color justo donde termina el relleno.
+                Rectangle {
+                    width: root.fill-w;
+                    height: 100%;
+                    background: transparent;
+                    clip: true;
+
+                    Text {
+                        width: root.body-w;
+                        height: 100%;
+                        text: "\{BatteryAdapter.level}";
+                        color: Theme.inverse-on-surface;
+                        font-family: Theme.font-family;
+                        font-size: 9px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
             }
 
-            Image {
-                width: 100%;
-                height: 100%;
-                source: @image-url("../../assets/icons/battery_android_0.svg");
-                image-fit: contain;
-                colorize: Theme.on-surface;
+            // Terminal gris, igual que el cuerpo de la batería.
+            Rectangle {
+                x: root.body-w + root.nub-gap;
+                y: (root.body-h - root.nub-h) / 2;
+                width: root.nub-w;
+                height: root.nub-h;
+                border-radius: root.nub-w / 2;
+                background: root.track;
             }
         }
-    }
-
-    touch_area := TouchArea {
-        // placeholder
     }
 }
