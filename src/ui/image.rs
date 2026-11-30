@@ -92,7 +92,7 @@ pub fn load_cover(art_url: &str) -> Option<(Vec<u8>, u32, u32)> {
     let nw = ((w as f32 * scale) as u32).max(1);
     let nh = ((h as f32 * scale) as u32).max(1);
     let thumb = img.thumbnail(nw, nh);
-    let blurred = image::imageops::blur(&thumb, 1.5);
+    let blurred = image::imageops::blur(&thumb, 2.0);
     let (bw, bh) = (blurred.width(), blurred.height());
     if bw == 0 || bh == 0 {
         return None;

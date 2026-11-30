@@ -45,21 +45,19 @@ export component MediaWidget {
 
                 // height 100%: sin esto el contenido queda pegado arriba
                 // (un layout dentro de un Rectangle no se estira solo).
-                // Aire lateral de 3px = mismo aire que queda arriba/abajo de
-                // los iconos de 20px: padding uniforme.
+                // 7px en los extremos laterales (1px más que arriba/abajo)
+                // para dar aire a los iconos de dashboard y notificaciones.
                 HorizontalLayout {
                     height: 100%;
                     alignment: center;
                     cross-axis-alignment: center;
                     spacing: 6px;
-                    padding-top: 2px;
-                    padding-bottom: 2px;
-                    padding-left: 8px;
-                    padding-right: 8px;
+                    padding-left: 7px;
+                    padding-right: 7px;
 
                     // Acción izquierda: dashboard (icono sin fondo, estilo M3).
                     VerticalLayout {
-                        width: 20px;
+                        width: 14px;
                         height: 100%;
                         alignment: center;
 
@@ -99,7 +97,7 @@ export component MediaWidget {
                             height: parent.height;
                             background: Theme.surface-container-high;
                             visible: MediaAdapter.has-cover;
-                            opacity: 0.35;
+                            opacity: 0.5;
                         }
 
                         HorizontalLayout {
@@ -118,14 +116,14 @@ export component MediaWidget {
                                 colorize: Theme.on-surface;
                             }
 
-                            // Secundario: artista, más apagado.
+                            // Artista: un tono por debajo del título.
                             if (MediaAdapter.artist != ""): Text {
                                 text: MediaAdapter.artist;
                                 font-family: Theme.font-family;
                                 font-size: 11px;
                                 font-weight: 500;
                                 vertical-alignment: center;
-                                color: Theme.on-surface-variant;
+                                color: Theme.on-surface-soft;
                                 max-width: 80px;
                                 overflow: elide;
                             }
@@ -173,7 +171,7 @@ export component MediaWidget {
 
                     // Acción derecha: notificaciones (icono sin fondo, estilo M3).
                     VerticalLayout {
-                        width: 20px;
+                        width: 14px;
                         height: 100%;
                         alignment: center;
 

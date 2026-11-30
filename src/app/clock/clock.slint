@@ -43,14 +43,13 @@ export component ClockWidget {
                     background: Theme.bar-item-divider;
                 }
 
-                // Fecha: mismo tamaño, un tono por debajo de la hora pero sin
-                // caer a gris apagado (#c6c6c6 en vez de on-surface-variant).
+                // Fecha: mismo color que la hora.
                 Text {
                     text: ClockAdapter.current-date;
                     font-family: Theme.font-family;
                     font-size: Theme.font-size;
                     font-weight: 300;
-                    color: #c6c6c6;
+                    color: Theme.on-surface;
                     vertical-alignment: center;
                 }
             }

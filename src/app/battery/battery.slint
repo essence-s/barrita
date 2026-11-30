@@ -20,10 +20,13 @@ export component BatteryWidget {
     private property <length> fill-w: root.body-w * BatteryAdapter.level / 100;
 
     private property <color> tint:
-        BatteryAdapter.charging ? #90ee90 :
+        BatteryAdapter.charging ? #00dd70 :
         BatteryAdapter.low ? #ff4444 : Theme.on-surface;
     // Pista sin llenar: el mismo tono apagado, sin contorno.
     private property <color> track: #e6e6e64d;
+    // Texto sobre el nivel: blanco al cargar.
+    private property <color> fill-text-color:
+        BatteryAdapter.charging ? #ffffff : Theme.inverse-on-surface;
 
     VerticalLayout {
         alignment: center;
@@ -75,7 +78,7 @@ export component BatteryWidget {
                         width: root.body-w;
                         height: 100%;
                         text: "\{BatteryAdapter.level}";
-                        color: Theme.inverse-on-surface;
+                        color: root.fill-text-color;
                         font-family: Theme.font-family;
                         font-size: 9px;
                         font-weight: 600;
@@ -85,14 +88,14 @@ export component BatteryWidget {
                 }
             }
 
-            // Terminal gris, igual que el cuerpo de la batería.
+            // Terminal: gris cuando hay aire, del color del nivel al 100%.
             Rectangle {
                 x: root.body-w + root.nub-gap;
                 y: (root.body-h - root.nub-h) / 2;
                 width: root.nub-w;
                 height: root.nub-h;
                 border-radius: root.nub-w / 2;
-                background: root.track;
+                background: BatteryAdapter.level == 100 ? root.tint : root.track;
             }
         }
     }
