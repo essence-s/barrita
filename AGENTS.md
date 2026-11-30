@@ -15,7 +15,11 @@ slint-layer-shell = { git = "https://github.com/essence-s/slint-layer-shell" }
 - `slint-layer-shell` (git) — Wayland layer-shell, compositor, seat, event loop. Despacha `PointerExited` al salir el puntero (resetea `has-hover`).
 - `mpris = "2.1"` — MPRIS media player D-Bus
 - `dbus = "0.9"` — D-Bus (battery/UPower, media)
-- `hyprland = "0.4.0-beta.3"` — Hyprland IPC (workspaces)
+- `src/hypr.rs` — cliente IPC propio (`hyprctl -j` + `socket2`) para dock y
+  workspaces. No se usa la crate `hyprland`: su última versión (0.4.0-beta.3)
+  exige `id` en los workspaces y desde Hyprland 0.57 los named/special solo
+  traen `address`/`type`/`name` (falla con `missing field 'id'`); además su
+  listener termina el hilo si un evento no parsea.
 - `system-tray = "0.8"` — StatusNotifierItem (system tray)
 - `tokio = "1"` — Async runtime para tray client
 - `chrono = "0.4"` — Fecha/hora para clock widget
@@ -203,6 +207,7 @@ barrita/
 │   ├── main.rs
 │   ├── lib.rs
 │   ├── config.rs
+│   ├── hypr.rs              # IPC Hyprland propio (hyprctl -j + socket2)
 │   ├── ui/
 │   │   ├── app.slint
 │   │   ├── bar.slint

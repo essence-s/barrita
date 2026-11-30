@@ -3,6 +3,7 @@ slint_layer_shell::windows![StatusBarWindow, ControlCenter, TrayPopup, Notificat
 
 mod app;
 mod config;
+mod hypr;
 mod ui;
 
 use slint_layer_shell::{

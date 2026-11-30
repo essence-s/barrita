@@ -1,9 +1,6 @@
+use crate::hypr::{self, Client};
 use freedesktop_desktop_entry::DesktopEntry;
 use image::GenericImage;
-use hyprland::data::{Client, Clients};
-use hyprland::event_listener::EventListener;
-use hyprland::prelude::*;
-use hyprland::shared::HyprDataVec;
 use slint::{ComponentHandle, Model, SharedString, Timer, TimerMode};
 use slint_layer_shell::wayland_adapter::WinHandle;
 use std::cell::RefCell;
@@ -90,9 +87,6 @@ fn apply_input_for_count(handler: &WinHandle, count: i32) {
     handler.subtract_input_region(0, 0, WIN_W, WIN_H);
     handler.add_input_region(x0, y0, (w - 4.0).round() as i32, (h - 4.0).round() as i32);
 }
-
-struct SendEventListener(EventListener);
-unsafe impl Send for SendEventListener {}
 
 #[derive(Clone, Default)]
 struct RawIcon {
@@ -356,11 +350,11 @@ fn build_tiles(
     // Orden estable: se conserva la posicion, las nuevas van al final,
     // las cerradas salen. El focus solo mueve highlight/dot.
     order.retain(|k| groups.contains_key(k));
-    let mut fresh: Vec<(String, i8)> = groups
+    let mut fresh: Vec<(String, i32)> = groups
         .keys()
         .filter(|k| !order.contains(k))
         .map(|k| {
-            let m = groups[k].iter().map(|c| c.focus_history_id).min().unwrap_or(i8::MAX);
+            let m = groups[k].iter().map(|c| c.focus_history_id).min().unwrap_or(i32::MAX);
             (k.clone(), m)
         })
         .collect();
@@ -445,17 +439,14 @@ fn refresh(
     icon_cache: &Arc<Mutex<HashMap<String, Option<RawIcon>>>>,
     order: &Arc<Mutex<Vec<String>>>,
 ) {
-    let clients = match Clients::get() {
-        Ok(c) => c.to_vec(),
+    let clients = match hypr::clients() {
+        Ok(c) => c,
         Err(e) => {
             log::warn!("[dock] clients failed: {e}");
             return;
         }
     };
-    let active = Client::get_active()
-        .ok()
-        .flatten()
-        .map(|c| c.address.to_string());
+    let active = hypr::active_window_address();
     let tiles = {
         let mut cache = icon_cache.lock().unwrap();
         let mut order = order.lock().unwrap();
@@ -586,22 +577,26 @@ impl DockController {
 
             refresh(&weak, &desktops, &icon_cache, &order);
 
-            let mut listener = SendEventListener(EventListener::new());
-            macro_rules! on_rebuild {
-                ($add:ident) => {{
-                    let w = weak.clone();
-                    let d = desktops.clone();
-                    let c = icon_cache.clone();
-                    let o = order.clone();
-                    listener.0.$add(move |_| refresh(&w, &d, &c, &o));
-                }};
-            }
-            on_rebuild!(add_window_opened_handler);
-            on_rebuild!(add_window_closed_handler);
-            on_rebuild!(add_window_moved_handler);
-            on_rebuild!(add_active_window_changed_handler);
-
-            if let Err(e) = listener.0.start_listener() {
+            // Reconsulta completa en cada cambio de ventanas. El evento solo
+            // dispara; el estado se lee de hyprctl para no depender del
+            // formato exacto de cada evento.
+            let result = hypr::listen(|event, _| {
+                if matches!(
+                    event,
+                    "openwindow"
+                        | "openwindowv2"
+                        | "closewindow"
+                        | "movewindow"
+                        | "movewindowv2"
+                        | "activewindow"
+                        | "windowtitle"
+                        | "windowtitlev2"
+                        | "changefloatingmode"
+                ) {
+                    refresh(&weak, &desktops, &icon_cache, &order);
+                }
+            });
+            if let Err(e) = result {
                 log::error!("[dock] hyprland listener error: {e}");
             }
         });

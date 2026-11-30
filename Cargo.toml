@@ -20,7 +20,6 @@ mpris = "2.1"
 image = { version = "0.25", default-features = false, features = ["gif", "png", "jpeg"] }
 toml = "0.8"
 dirs = "5"
-hyprland = { version = "0.4.0-beta.3", default-features = false, features = ["listener"] }
 dbus = "0.9"
 inotify = "0.11"
 ureq = "3"
