@@ -1,21 +1,40 @@
 import { Theme } from "../../ui/styles/theme.slint";
 
 export global BluetoothAdapter {
+    // bluetoothd disponible (hay al menos un adaptador).
+    in-out property <bool> available: false;
+    // Adaptador encendido.
+    in-out property <bool> powered: false;
+    // Al menos un dispositivo conectado.
     in-out property <bool> connected: false;
     callback bluetooth-clicked();
 }
 
 export component BluetoothWidget {
+    // Sin adaptador o con Bluetooth apagado no se muestra el icono.
+    // El `visible` va en los hijos para que el layout colapse la cápsula.
+    private property <bool> shown: BluetoothAdapter.available && BluetoothAdapter.powered;
 
     VerticalLayout {
+        visible: root.shown;
         alignment: center;
         padding: -3px;
+
         Image {
-            source: @image-url("../../assets/icons/bluetooth.svg");
+            // Variante con dos puntos laterales cuando hay dispositivo
+            // conectado.
+            source: BluetoothAdapter.connected ? @image-url("../../assets/icons/bluetooth_connected.svg") : @image-url("../../assets/icons/bluetooth.svg");
             width: 18px;
             height: 18px;
             image-fit: contain;
-            colorize: BluetoothAdapter.connected ? Theme.success : Theme.on-surface;
+            colorize: Theme.on-surface;
+        }
+    }
+
+    TouchArea {
+        visible: root.shown;
+        clicked => {
+            BluetoothAdapter.bluetooth-clicked();
         }
     }
 }
