@@ -156,27 +156,36 @@ impl ClockController {
 
 ### 3. Adapter central (`src/ui/adapters.rs`)
 
-Orquesta todos los controllers:
+Orquesta todos los controllers con **un solo argumento**, el `Ios`:
 
 ```rust
-use crate::StatusBarWindow;
-use crate::app::clock::ClockController;
-use crate::app::media::MediaController;
-use crate::app::tray::TrayController;
-use slint_layer_shell::wayland_adapter::WinHandle;
+use crate::shell::Ios;
 
-pub fn connect_all(
-    window: &StatusBarWindow,
-    ctrl_handler: WinHandle,
-    tray_popup_handler: WinHandle,
-    popup_weak: slint::Weak<crate::TrayPopup>,
-) {
-    ClockController::connect(window);
-    MediaController::connect(window, ctrl_handler);
-    TrayController::connect(window, tray_popup_handler, popup_weak);
+pub fn connect_all(ios: &Ios) {
+    ClockController::connect(ios.bar);
+    MediaController::connect(ios.bar);
+    TrayController::connect(
+        ios.bar,
+        ios.tray.handle.clone(),
+        ios.tray.ui.clone(),
+        ios.backdrop.handle.clone(),
+        ios.backdrop.ui.clone(),
+    );
     // ... resto de controllers
 }
 ```
+
+Reglas del pegamento (las que evitan el embudo de 15 parámetros):
+
+- **Nada de `WinHandle` ni `Weak` sueltos en las firmas.** Cada surface es una
+  `Surface<T> { ui, handle }` dentro de `Ios` (`src/shell.rs`); un controller
+  pide la surface completa, no dos parámetros por ventana.
+- **Añadir una surface = una entrada en `shell!` + un campo en `Ios`.** Si
+  tocas `lib.rs`, algo se está colando.
+- **La config se carga una vez** en `run()` y llega por `Ios.config`
+  (`Arc<Config>`); ningún controller llama a `load_or_create_config()`.
+- `shell.hidden`/`Shell::new()` ya aplica `hide()` a los popups; no lo repitas
+  a mano en `lib.rs`.
 
 ### 4. Entry point (`src/ui/app.slint`)
 
@@ -203,29 +212,23 @@ fn main() {
 
 ```rust
 slint::include_modules!();
-slint_layer_shell::windows![StatusBarWindow, ControlCenter, TrayPopup, Dock, DockHotspot];
 
-use slint_layer_shell::{
-    run_windows,
-    layer_properties::{LayerAnchor, LayerType, WindowConf},
-};
+mod app;
+mod config;
+mod hypr;
+mod shell;
+mod ui;
+
+use std::sync::Arc;
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let bar_conf = WindowConf::builder()
-        .width(1366_u32).height(36_u32)
-        .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
-        .exclusive_zone(36).layer_type(LayerType::Top)
-        .build().unwrap();
+    let config = Arc::new(config::load_or_create_config());
 
-    let bar = StatusBarWindowWl::spawn("barrita", bar_conf);
-    let ctrl = ControlCenterWl::spawn("control-center", ctrl_conf);
-    let popup = TrayPopupWl::spawn("tray-popup", popup_conf);
-    ctrl.hide(); popup.hide();
+    let shell = shell::Shell::new();   // confs + spawn + hide (macro `shell!`)
+    shell.apply_input_regions();
+    ui::adapters::connect_all(&shell::Ios::new(&shell, config));
 
-    let ctrl_handler = ctrl.get_handler();
-    ui::adapters::connect_all(&bar, ctrl_handler, ...);
-
-    run_windows!(windows: [bar, ctrl, popup])
+    shell.run()
 }
 ```
 
@@ -235,7 +238,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 barrita/
 ├── src/
 │   ├── main.rs
-│   ├── lib.rs
+│   ├── lib.rs              # solo init: config + Shell + connect_all + run
+│   ├── shell.rs            # confs de surface, `shell!`, input regions, Ios
 │   ├── config.rs
 │   ├── hypr.rs              # IPC Hyprland propio (hyprctl -j + socket2)
 │   ├── ui/

@@ -486,8 +486,9 @@ impl DockController {
         hotspot: &crate::DockHotspot,
         dock_handler: WinHandle,
         hotspot_handler: WinHandle,
+        config: std::sync::Arc<crate::config::Config>,
     ) {
-        let cfg = crate::config::load_or_create_config().dock;
+        let cfg = config.dock.clone();
         let count = dock.global::<crate::DockAdapter>().get_tile_count();
         apply_input_for_count(&dock_handler, count);
         if !cfg.autohide {

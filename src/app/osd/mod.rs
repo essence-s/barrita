@@ -392,11 +392,15 @@ fn spawn_backlight_listener() {
 pub struct OsdController;
 
 impl OsdController {
-    pub fn connect(osd_handler: WinHandle, osd_weak: Weak<crate::OsdPopup>) {
+    pub fn connect(
+        osd_handler: WinHandle,
+        osd_weak: Weak<crate::OsdPopup>,
+        config: std::sync::Arc<crate::config::Config>,
+    ) {
         // Click-through permanente.
         osd_handler.subtract_input_region(0, 0, WINDOW_W, WINDOW_H);
 
-        let cfg = crate::config::load_or_create_config().osd;
+        let cfg = config.osd.clone();
         HANDLER.with(|h| *h.borrow_mut() = Some(osd_handler));
         WEAK.with(|w| *w.borrow_mut() = Some(osd_weak));
         TIMEOUT_MS.with(|t| *t.borrow_mut() = cfg.timeout_ms);

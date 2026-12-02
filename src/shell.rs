@@ -1,0 +1,212 @@
+//! Arranque de las surfaces layer-shell y el asa `Ios` que reciben los
+//! controllers.
+//!
+//! Aquí vive todo lo específico de Wayland: tamaños, anclas, márgenes y
+//! zonas de input. Los controllers no ven un `WinHandle` suelto por ventana,
+//! ven una `Surface<T>` (weak de la ventana + handle) agrupada en `Ios`.
+
+use crate::config::Config;
+use crate::{
+    ControlCenter, Dock, DockHotspot, NotificationPopup, OsdPopup, StatusBarWindow, TrayBackdrop,
+    TrayPopup,
+};
+use slint::ComponentHandle;
+use slint_layer_shell::layer_properties::{LayerAnchor, LayerType, WindowConf};
+use slint_layer_shell::wayland_adapter::WinHandle;
+use std::sync::Arc;
+
+slint_layer_shell::shell! {
+    pub struct Shell {
+        bar: StatusBarWindow = "barrita" => bar_conf(),
+        panel: ControlCenter = "control-center" => panel_conf(),
+        tray: TrayPopup = "tray-popup" => tray_conf(),
+        backdrop: TrayBackdrop = "tray-backdrop" => backdrop_conf(),
+        notif: NotificationPopup = "notification-popup" => notif_conf(),
+        osd: OsdPopup = "osd-popup" => osd_conf(),
+        dock: Dock = "dock" => dock_conf(),
+        hotspot: DockHotspot = "dock-hotspot" => hotspot_conf(),
+    }
+    hidden: [panel, tray, backdrop, notif, osd]
+}
+
+impl Shell {
+    /// Input solo sobre el cuerpo de la barra: sin esto el surface de 49px
+    /// se come los clicks de los 15px de la franja cóncava sobre las ventanas.
+    pub fn apply_input_regions(&self) {
+        self.bar.subtract_input_region(0, 0, 1366, 49);
+        self.bar.add_input_region(0, 0, 1366, 34);
+    }
+}
+
+// Alto del surface = cuerpo (34) + franja de las curvas cóncavas (15),
+// para que la curva no quede recortada. La zona exclusiva deja 7px de
+// aire: las ventanas arrancan ahí y la curva cae sobre su esquina
+// redondeada (transparente).
+fn bar_conf() -> WindowConf {
+    WindowConf::builder()
+        .width(1366_u32)
+        .height(49_u32)
+        .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
+        .exclusive_zone(41)
+        .layer_type(LayerType::Top)
+        .build()
+        .unwrap()
+}
+
+// Margen superior = alto de la barra (34): con margins(0,...) el surface
+// arranca en y=0, tapa la barra y su TouchArea se come el input de los
+// widgets (el de media incluido) aunque el panel esté cerrado.
+fn panel_conf() -> WindowConf {
+    WindowConf::builder()
+        .width(800_u32)
+        .height(450_u32)
+        .anchor_1(LayerAnchor::TOP)
+        .margins(34, 0, 0, 0)
+        .exclusive_zone(-1)
+        .layer_type(LayerType::Top)
+        .build()
+        .unwrap()
+}
+
+// Menú del tray anclado arriba-derecha: se coloca junto al icono pulsado
+// moviendo solo el margen derecho con `WinHandle::set_margins` (ver
+// TrayController). Capa Overlay: el menú tiene que quedar por encima del
+// backdrop que captura el click de fuera (ese sí va en Top, como la barra).
+// Tamaño inicial; el alto real es el del menú: TrayController llama a
+// `WinHandle::set_size` con el alto calculado de los items antes de
+// mostrarlo (ver TrayController::menu_height).
+fn tray_conf() -> WindowConf {
+    WindowConf::builder()
+        .width(200_u32)
+        .height(200_u32)
+        .anchor_1(LayerAnchor::TOP | LayerAnchor::RIGHT)
+        .margins(34, 0, 0, 0)
+        .exclusive_zone(-1)
+        .layer_type(LayerType::Overlay)
+        .build()
+        .unwrap()
+}
+
+// Backdrop del menú del tray: cubre todo menos la barra (margen superior
+// 34) y solo existe mientras el menú está abierto. Sin anclar abajo a
+// propósito: con TOP|LEFT|RIGHT el surface arranca siempre justo bajo la
+// barra y lo que sobresale de la pantalla se recorta.
+fn backdrop_conf() -> WindowConf {
+    WindowConf::builder()
+        .width(1366_u32)
+        .height(800_u32)
+        .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
+        .margins(34, 0, 0, 0)
+        .exclusive_zone(-1)
+        .layer_type(LayerType::Top)
+        .build()
+        .unwrap()
+}
+
+fn notif_conf() -> WindowConf {
+    WindowConf::builder()
+        .width(300_u32)
+        .height(500_u32)
+        .anchor_1(LayerAnchor::TOP | LayerAnchor::RIGHT)
+        .margins(38, 0, 0, 8)
+        .exclusive_zone(-1)
+        .layer_type(LayerType::Overlay)
+        .build()
+        .unwrap()
+}
+
+// Píldora OSD: top-center debajo de la barra, sin zona exclusiva,
+// click-through (el controller vacía la input region).
+fn osd_conf() -> WindowConf {
+    WindowConf::builder()
+        .width(190_u32)
+        .height(72_u32)
+        .anchor_1(LayerAnchor::TOP)
+        .margins(42, 0, 0, 0)
+        .exclusive_zone(-1)
+        .layer_type(LayerType::Overlay)
+        .build()
+        .unwrap()
+}
+
+fn dock_conf() -> WindowConf {
+    WindowConf::builder()
+        .width(1366_u32)
+        .height(70_u32)
+        .anchor_1(LayerAnchor::BOTTOM)
+        .margins(0, 0, 6, 0)
+        .exclusive_zone(-1)
+        .layer_type(LayerType::Overlay)
+        .build()
+        .unwrap()
+}
+
+// Franja de 4px al borde inferior que despierta el dock.
+// Ancho de pantalla: sin input no hay hover que la despierte.
+fn hotspot_conf() -> WindowConf {
+    WindowConf::builder()
+        .width(1366_u32)
+        .height(4_u32)
+        .anchor_1(LayerAnchor::BOTTOM)
+        .margins(0, 0, 0, 0)
+        .exclusive_zone(-1)
+        .layer_type(LayerType::Overlay)
+        .build()
+        .unwrap()
+}
+
+/// Una surface ya spawneada: su `Weak` para escribir globals desde el event
+/// loop y su `WinHandle` para mostrarla, ocultarla o redimensionarla.
+pub struct Surface<T: ComponentHandle> {
+    pub ui: slint::Weak<T>,
+    pub handle: WinHandle,
+}
+
+impl<T: ComponentHandle> Surface<T> {
+    fn new<W>(window: &W, handle: WinHandle) -> Self
+    where
+        W: std::ops::Deref<Target = T>,
+    {
+        Self {
+            ui: window.as_weak(),
+            handle,
+        }
+    }
+}
+
+/// Todo lo que un controller necesita del shell, en un solo argumento:
+/// ventanas para leer/escribir globals, handles para gestionar surfaces y
+/// la config ya cargada (nada relee el TOML).
+pub struct Ios<'a> {
+    pub bar: &'a StatusBarWindow,
+    pub dock: &'a Dock,
+    pub dock_handle: WinHandle,
+    pub hotspot: &'a DockHotspot,
+    pub hotspot_handle: WinHandle,
+    pub panel: Surface<ControlCenter>,
+    pub tray: Surface<TrayPopup>,
+    pub backdrop: Surface<TrayBackdrop>,
+    pub notif: Surface<NotificationPopup>,
+    pub osd: Surface<OsdPopup>,
+    pub config: Arc<Config>,
+}
+
+impl<'a> Ios<'a> {
+    pub fn new(shell: &'a Shell, config: Arc<Config>) -> Self {
+        Self {
+            bar: &shell.bar,
+            dock: &shell.dock,
+            // El input del dock lo recorta DockController por count
+            // (apply_input_for_count): la ventana es de ancho completo.
+            dock_handle: shell.dock.get_handler(),
+            hotspot: &shell.hotspot,
+            hotspot_handle: shell.hotspot.get_handler(),
+            panel: Surface::new(&shell.panel, shell.panel.get_handler()),
+            tray: Surface::new(&shell.tray, shell.tray.get_handler()),
+            backdrop: Surface::new(&shell.backdrop, shell.backdrop.get_handler()),
+            notif: Surface::new(&shell.notif, shell.notif.get_handler()),
+            osd: Surface::new(&shell.osd, shell.osd.get_handler()),
+            config,
+        }
+    }
+}

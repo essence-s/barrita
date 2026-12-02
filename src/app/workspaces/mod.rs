@@ -73,15 +73,17 @@ fn apply_state(
 pub struct WorkspacesController;
 
 impl WorkspacesController {
-    pub fn connect(window: &crate::StatusBarWindow) {
+    pub fn connect(
+        window: &crate::StatusBarWindow,
+        config: std::sync::Arc<crate::config::Config>,
+    ) {
         if std::env::var("HYPRLAND_INSTANCE_SIGNATURE").is_err() {
             log::warn!("[workspaces] HYPRLAND_INSTANCE_SIGNATURE not set — Hyprland IPC disabled");
             return;
         }
 
-        let cfg = crate::config::load_or_create_config();
-        let total = cfg.workspaces.total_workspaces;
-        let fmt = cfg.workspaces.format;
+        let total = config.workspaces.total_workspaces;
+        let fmt = config.workspaces.format.clone();
 
         let adapter = window.global::<crate::WorkspacesAdapter>();
         adapter.set_total_workspaces(total);
