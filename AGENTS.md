@@ -28,7 +28,7 @@ slint-layer-shell = { git = "https://github.com/essence-s/slint-layer-shell" }
 
 ## Paneles layer-shell (popups sobre la barra)
 
-`control-center`, `tray-popup`, `notification-popup` y `osd-popup` son layer surfaces propias: se muestran/ocultan con el `WinHandle` (`show_again()` / `hide()`), no con `visible`.
+`control-center`, `tray-popup`, `tray-backdrop`, `notification-popup` y `osd-popup` son layer surfaces propias: se muestran/ocultan con el `WinHandle` (`show_again()` / `hide()`), no con `visible`.
 
 Reglas que ya costaron un bug (el widget de media no abría el panel):
 
@@ -38,6 +38,8 @@ Reglas que ya costaron un bug (el widget de media no abría el panel):
 - **Mostrar y después marcar el estado.** `show_again()` y recién 16ms después `is-open = true`, si no la animación aparece ya terminada; al cerrar, `is-open = false`, animar (200ms) y ocultar a los 210ms.
 - **`tray-popup` se mueve con `WinHandle::set_margins`.** El surface mide exactamente el menú (200x200, `TOP|RIGHT`, margen superior 34) y la x la fija el margen derecho, alineado con el borde del icono pulsado (`right-clicked(int, length)` pasa `absolute-position.x`). `set_margins` es solo posición: no pide `configure` ni redraw, y se aplica **antes** de `show_again` para que no aparezca un frame en la posición anterior. No volver al surface a ancho completo + `popup-x`: obligaba a recortar la input region a mano y asumía 1366 de ancho de pantalla.
 - **Cada icono del tray tiene un solo `TouchArea` con `pointer-event`**, sin `clicked`: izquierdo = `item-clicked` (SNI `Activate`, abre la app) y derecho = `right-clicked` (menú). `clicked` no distingue botón, y el seat ya entrega `PointerEventButton.left/right` mapeados en `win_impl.rs`.
+- **Cerrar el menú con un click fuera: surface aparte, no `grab_focus`.** `tray-popup` va en capa `Overlay` y `tray-backdrop` en `Top` (`src/app/tray/backdrop/backdrop.slint`), con `margins(34,0,0,0)` y `TOP|LEFT|RIGHT`: cubre todo menos la barra, así los iconos siguen clickeables y el menú queda siempre encima del backdrop. Es input puro (alfa 1/255, no 0, o Hyprland se salta la surface y no llega el click, igual que el hotspot del dock); su `clicked` oculta menú y backdrop. Layer-shell no tiene grab de puntero, así que esto no se puede resolver como un `xdg_popup`.
+- **El estado abierto/cerrado lo lleva `TrayController`** (`Rc<Cell<bool>>`), porque `show-popup` sirve para abrir y para cerrar y `toggle` no dice qué hizo. Los tres caminos de cierre (ítem elegido, segundo click derecho, click fuera) bajan el flag y hacen `hide()` de los dos surfaces.
 - Verificación rápida de geometría real: `hyprctl layers` muestra `xywh` de cada surface por namespace.
 
 ### Apertura por hover

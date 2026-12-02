@@ -1,0 +1,27 @@
+// Backdrop del menú del tray: surface invisible que cubre la pantalla menos la
+// barra (el margen superior del layer la deja a salvo, así sus widgets siguen
+// clickeables) y solo escucha el click de fuera para cerrar el menú.
+//
+// Alfa mínimo en vez de 0: con alfa 0 Hyprland se salta la superficie y no
+// llega el click (misma razón que el hotspot del dock).
+//
+// Se declara más alta que la pantalla a propósito: lo que sobra queda
+// recortado por el compositor y así cubre cualquier alto de monitor.
+export global TrayBackdropAdapter {
+    callback clicked;
+}
+
+export component TrayBackdrop inherits Window {
+    no-frame: true;
+    background: transparent;
+    width: 1366px;
+    height: 800px;
+
+    Rectangle {
+        background: #00000001;
+
+        TouchArea {
+            clicked => { TrayBackdropAdapter.clicked(); }
+        }
+    }
+}

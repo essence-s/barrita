@@ -1,4 +1,5 @@
 use slint::ComponentHandle;
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -161,17 +162,35 @@ fn update_ui(weak: &slint::Weak<crate::StatusBarWindow>, items: Vec<RawItem>) {
 pub struct TrayController;
 
 impl TrayController {
-    pub fn connect(window: &crate::StatusBarWindow, popup_handler: WinHandle, popup_weak: slint::Weak<crate::TrayPopup>) {
+    pub fn connect(
+        window: &crate::StatusBarWindow,
+        popup_handler: WinHandle,
+        popup_weak: slint::Weak<crate::TrayPopup>,
+        backdrop_handler: WinHandle,
+        backdrop_weak: slint::Weak<crate::TrayBackdrop>,
+    ) {
         let weak = window.as_weak();
         let (cmd_tx, mut cmd_rx) = tokio::sync::mpsc::channel::<TrayCommand>(16);
         let addresses: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let active_menu: Arc<Mutex<Option<(String, String)>>> = Arc::new(Mutex::new(None));
+        // Estado real del menú: `show-popup` se usa para abrir y para cerrar,
+        // y el backdrop tiene que seguir exactamente ese estado.
+        let menu_open = Rc::new(Cell::new(false));
 
         let adapter = window.global::<crate::TrayAdapter>();
         adapter.on_item_clicked({
             let addresses = addresses.clone();
             let cmd_tx = cmd_tx.clone();
+            let ph = popup_handler.clone();
+            let bh = backdrop_handler.clone();
+            let open = menu_open.clone();
             move |index| {
+                // Un click izquierdo en cualquier icono también cierra el menú
+                // que estuviera abierto (como el click fuera).
+                if open.replace(false) {
+                    ph.hide();
+                    bh.hide();
+                }
                 let addr = {
                     let list = addresses.lock().unwrap();
                     list.get(index as usize).cloned()
@@ -217,6 +236,8 @@ impl TrayController {
                 let active_menu = active_menu.clone();
                 let cmd_tx = cmd_tx.clone();
                 let ph = popup_handler.clone();
+                let bh = backdrop_handler.clone();
+                let open = menu_open.clone();
                 move |item_id| {
                     let (address, menu_path) = match active_menu.lock().unwrap().clone() {
                         Some(a) => a,
@@ -230,21 +251,49 @@ impl TrayController {
                         },
                     ));
                     ph.hide();
+                    bh.hide();
+                    open.set(false);
                 }
             });
         }
 
         adapter.on_show_popup({
             let ph = popup_handler.clone();
+            let bh = backdrop_handler.clone();
             let pw = popup_weak.clone();
+            let open = menu_open.clone();
             move || {
-                ph.toggle();
-                // ph.show_again();
+                if open.get() {
+                    open.set(false);
+                    ph.hide();
+                    bh.hide();
+                } else {
+                    open.set(true);
+                    // El backdrop primero: si apareciera después habría un
+                    // frame con el menú ya visible y sin click-fuera activo.
+                    bh.show_again();
+                    ph.show_again();
+                }
                 if let Some(p) = pw.upgrade() {
                     p.set_render_trigger(p.get_render_trigger() + 1);
                 }
             }
         });
+
+        // Click fuera del menú (en el backdrop): cerrar menú y backdrop.
+        if let Some(backdrop) = backdrop_weak.upgrade() {
+            let ba = backdrop.global::<crate::TrayBackdropAdapter>();
+            let ph = popup_handler.clone();
+            let bh = backdrop_handler.clone();
+            let open = menu_open.clone();
+            ba.on_clicked(move || {
+                if !open.replace(false) {
+                    return;
+                }
+                ph.hide();
+                bh.hide();
+            });
+        }
 
         thread::spawn(move || {
             let rt = match tokio::runtime::Runtime::new() {

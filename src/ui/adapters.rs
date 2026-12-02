@@ -24,6 +24,8 @@ pub fn connect_all(
     ctrl_weak: slint::Weak<crate::ControlCenter>,
     tray_popup_handler: WinHandle,
     popup_weak: slint::Weak<crate::TrayPopup>,
+    tray_backdrop_handler: WinHandle,
+    backdrop_weak: slint::Weak<crate::TrayBackdrop>,
     notif_handler: WinHandle,
     notif_weak: slint::Weak<crate::NotificationPopup>,
     osd_handler: WinHandle,
@@ -41,6 +43,12 @@ pub fn connect_all(
     NotificationController::connect(notif_handler, notif_weak);
     OsdController::connect(osd_handler, osd_weak);
     ScreenshotController::connect(window);
-    TrayController::connect(window, tray_popup_handler, popup_weak);
+    TrayController::connect(
+        window,
+        tray_popup_handler,
+        popup_weak,
+        tray_backdrop_handler,
+        backdrop_weak,
+    );
     WorkspacesController::connect(window);
 }
