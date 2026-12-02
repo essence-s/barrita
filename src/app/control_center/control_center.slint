@@ -1,5 +1,6 @@
 import { Theme } from "../../ui/styles/theme.slint";
 import { Dashboard } from "dashboard/dashboard.slint";
+import { BluetoothPage } from "../bluetooth/devices.slint";
 import { ControlCenterAdapter } from "adapter.slint";
 
 export component ControlCenter inherits Window {
@@ -89,7 +90,14 @@ export component ControlCenter inherits Window {
                                 height: 30px;
                             }
 
-                            Dashboard {
+                            // La página de dispositivos sustituye al
+                            // dashboard dentro del mismo surface: sin otra
+                            // layer surface ni geometría que ajustar.
+                            if (ControlCenterAdapter.picker == "") : Dashboard {
+                                height: parent.height - 30px;
+                            }
+
+                            if (ControlCenterAdapter.picker == "bluetooth") : BluetoothPage {
                                 height: parent.height - 30px;
                             }
                         }

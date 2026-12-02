@@ -33,11 +33,13 @@ pub fn connect_all(
 ) {
     ArticleController::connect(window);
     BatteryController::connect(window);
-    BluetoothController::connect(window);
+    // El controller de Bluetooth publica en la ventana del panel (página de
+    // dispositivos) y devuelve el canal de acciones al panel.
+    let bluetooth = BluetoothController::connect(window, ctrl_weak.clone());
     ClockController::connect(window);
     ColorizeController::connect(window);
     crate::app::dock::DockController::connect(dock, hotspot, dock_handler, hotspot_handler);
-    ControlCenterController::connect(window, ctrl_weak, ctrl_handler.clone());
+    ControlCenterController::connect(window, ctrl_weak, ctrl_handler.clone(), bluetooth);
     MediaController::connect(window);
     NetworkController::connect(window);
     NotificationController::connect(notif_handler, notif_weak);

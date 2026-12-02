@@ -1,6 +1,11 @@
 export global ControlCenterAdapter {
     in-out property <bool> is-open: false;
+    // "" = dashboard; "bluetooth" = página de dispositivos. Vive en la
+    // instancia del panel (los globals son por-window).
+    in-out property <string> picker: "";
     callback toggle-control-center();
     // Hover dentro del panel: cancela el cierre pendiente por hover.
     callback panel-hover(bool);
+    callback open-picker(string);
+    callback close-picker();
 }

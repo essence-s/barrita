@@ -1,198 +1,518 @@
+//! Icono de la barra y página de dispositivos del control center.
+//!
+//! Un hilo de estado mantiene la única conexión D-Bus de lectura (señales de
+//! `/org/bluez` + relectura de `GetManagedObjects`) y publica un snapshot a
+//! las dos ventanas. Las acciones (conectar, encender, buscar) van por `mpsc`
+//! a un hilo de comandos: nunca se hace D-Bus bloqueante en un callback de la
+//! UI, y el hilo de estado no se queda esperando una orden.
+
+pub mod devices;
+
+use crate::app::bluetooth::devices::{DeviceRow, Snapshot};
 use dbus::blocking::Connection;
+use dbus::blocking::stdintf::org_freedesktop_dbus::Properties;
 use slint::ComponentHandle;
-use std::sync::Arc;
+use slint::Model;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-const BLUEZ_SERVICE: &str = "org.bluez";
-const OBJECT_MANAGER_IFACE: &str = "org.freedesktop.DBus.ObjectManager";
-const ADAPTER_IFACE: &str = "org.bluez.Adapter1";
-const DEVICE_IFACE: &str = "org.bluez.Device1";
-
-const DBUS_TIMEOUT: Duration = Duration::from_secs(5);
-const RESYNC_INTERVAL: Duration = Duration::from_secs(30);
 const RECONNECT_DELAY: Duration = Duration::from_secs(10);
+/// Relectura periódica en reposo (cubre reinicios de bluetoothd sin señales).
+const RESYNC_INTERVAL: Duration = Duration::from_secs(30);
+/// Mientras descubre, los beacons despiertan el canal sin parar: se relee
+/// como mucho una vez por segundo.
+const SCAN_POLL: Duration = Duration::from_secs(1);
+/// Suelo entre dos lecturas seguidas aunque lleguen ráfagas de señales.
+const MIN_READ_GAP: Duration = Duration::from_millis(200);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+const ERROR_VISIBLE: Duration = Duration::from_secs(4);
 
-type ManagedObjects = std::collections::HashMap<
-    dbus::Path<'static>,
-    std::collections::HashMap<
-        String,
-        std::collections::HashMap<String, dbus::arg::Variant<Box<dyn dbus::arg::RefArg>>>,
-    >,
->;
-
-#[derive(Clone, Default, PartialEq, Eq, Debug)]
-struct BluetoothState {
-    available: bool,
-    powered: bool,
-    connected: bool,
+#[derive(Debug)]
+pub enum Action {
+    Connect(String),
+    Disconnect(String),
+    SetScan(bool),
+    SetPower(bool),
 }
 
-fn bool_prop(
-    props: &std::collections::HashMap<String, dbus::arg::Variant<Box<dyn dbus::arg::RefArg>>>,
-    name: &str,
-) -> bool {
-    props
-        .get(name)
-        .and_then(|v| v.0.as_i64())
-        .is_some_and(|v| v != 0)
+/// Enviador de acciones al hilo de comandos.
+#[derive(Clone)]
+pub struct BluetoothHandle {
+    tx: mpsc::Sender<Action>,
 }
 
-/// Lee el estado de BlueZ con `GetManagedObjects`: evita depender de rutas
-/// concretas y funciona igual con varios adaptadores/dispositivos.
-fn read_state(conn: &Connection) -> BluetoothState {
-    let proxy = conn.with_proxy(BLUEZ_SERVICE, "/", DBUS_TIMEOUT);
-    let objects: ManagedObjects =
-        match proxy.method_call(OBJECT_MANAGER_IFACE, "GetManagedObjects", ()) {
-            Ok((objects,)) => objects,
-            Err(e) => {
-                log::debug!("[bluetooth] cannot read BlueZ objects: {e}");
-                return BluetoothState::default();
-            }
-        };
-
-    let mut state = BluetoothState::default();
-    for interfaces in objects.values() {
-        if let Some(props) = interfaces.get(ADAPTER_IFACE) {
-            state.available = true;
-            state.powered |= bool_prop(props, "Powered");
-        }
-        if let Some(props) = interfaces.get(DEVICE_IFACE) {
-            state.connected |= bool_prop(props, "Connected");
-        }
-    }
-
-    // Un dispositivo conectado implica que el adaptador está encendido.
-    state.powered |= state.connected;
-    state
-}
-
-fn push_to_ui(window: &slint::Weak<crate::StatusBarWindow>, state: &BluetoothState) {
-    if let Some(window) = window.upgrade() {
-        let adapter = window.global::<crate::BluetoothAdapter>();
-        adapter.set_available(state.available);
-        adapter.set_powered(state.powered);
-        adapter.set_connected(state.connected);
+impl BluetoothHandle {
+    pub fn set_scan(&self, on: bool) {
+        let _ = self.tx.send(Action::SetScan(on));
     }
 }
 
-fn push_coalesced(
-    weak: &slint::Weak<crate::StatusBarWindow>,
-    pending: &Arc<AtomicBool>,
-    state: &BluetoothState,
-) {
-    if !pending.swap(true, Ordering::AcqRel) {
-        let w = weak.clone();
-        let p = pending.clone();
-        let state = state.clone();
-        let _ = slint::invoke_from_event_loop(move || {
-            push_to_ui(&w, &state);
-            p.store(false, Ordering::Release);
-        });
-    }
+thread_local! {
+    /// Se crea y se toca solo desde el hilo de UI (los `VecModel` no son Send).
+    static DEVICE_MODEL: RefCell<Option<Rc<slint::VecModel<crate::BluetoothDevice>>>> =
+        const { RefCell::new(None) };
+    static ERROR_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
 }
 
 pub struct BluetoothController;
 
 impl BluetoothController {
-    pub fn connect(window: &crate::StatusBarWindow) {
+    pub fn connect(
+        window: &crate::StatusBarWindow,
+        ctrl: slint::Weak<crate::ControlCenter>,
+    ) -> BluetoothHandle {
         let adapter = window.global::<crate::BluetoothAdapter>();
         adapter.on_bluetooth_clicked(|| {
             log::info!("[bluetooth] clicked");
         });
 
-        let weak = window.as_weak();
-        let pending = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel();
+        let adapter_path = Arc::new(Mutex::new(None::<String>));
 
-        thread::spawn(move || {
-            loop {
-                let conn = match Connection::new_system() {
-                    Ok(c) => c,
-                    Err(e) => {
-                        log::warn!(
-                            "[bluetooth] cannot connect to D-Bus system bus: {e} — retry in 10s"
-                        );
-                        thread::sleep(RECONNECT_DELAY);
-                        continue;
-                    }
-                };
+        // Los callbacks de la página los dispara el panel: se registran en la
+        // instancia de esa ventana, no en la de la barra.
+        if let Some(ctrl) = ctrl.upgrade() {
+            let devices = ctrl.global::<crate::BluetoothDevicesAdapter>();
 
-                // Cualquier cambio en /org/bluez (adaptador o dispositivos)
-                // sirve de señal: al despertar `read_write` se relee el estado
-                // entero y se compara. NameOwnerChanged cubre el arranque o
-                // reinicio de bluetoothd (sus señales dejan de llegar).
-                let rules = [
-                    "type='signal',sender='org.bluez',path_namespace='/org/bluez'",
-                    "type='signal',sender='org.freedesktop.DBus',\
-                     interface='org.freedesktop.DBus',member='NameOwnerChanged'",
-                ];
-                let mut rules_ok = true;
-                for rule in rules {
-                    if let Err(e) = conn.add_match_no_cb(rule) {
-                        log::error!(
-                            "[bluetooth] failed to add D-Bus match rule: {e} — retry in 10s"
-                        );
-                        rules_ok = false;
-                        break;
-                    }
+            let tx_connect = tx.clone();
+            devices.on_connect(move |path: slint::SharedString| {
+                let _ = tx_connect.send(Action::Connect(path.to_string()));
+            });
+
+            let tx_disconnect = tx.clone();
+            devices.on_disconnect(move |path: slint::SharedString| {
+                let _ = tx_disconnect.send(Action::Disconnect(path.to_string()));
+            });
+
+            let tx_scan = tx.clone();
+            devices.on_set_scan(move |on: bool| {
+                let _ = tx_scan.send(Action::SetScan(on));
+            });
+
+            let tx_power = tx.clone();
+            devices.on_set_power(move |on: bool| {
+                let _ = tx_power.send(Action::SetPower(on));
+            });
+
+            let weak = ctrl.as_weak();
+            devices.on_close(move || {
+                if let Some(window) = weak.upgrade() {
+                    window
+                        .global::<crate::ControlCenterAdapter>()
+                        .invoke_close_picker();
                 }
-                if !rules_ok {
-                    thread::sleep(RECONNECT_DELAY);
+            });
+        }
+
+        let bar = window.as_weak();
+        let ctrl_weak = ctrl.clone();
+        let pending = Arc::new(AtomicBool::new(false));
+        let state_path = adapter_path.clone();
+        thread::spawn(move || state_loop(bar, ctrl_weak, pending, state_path));
+
+        thread::spawn(move || action_loop(rx, ctrl, adapter_path));
+
+        BluetoothHandle { tx }
+    }
+}
+
+fn state_loop(
+    bar: slint::Weak<crate::StatusBarWindow>,
+    ctrl: slint::Weak<crate::ControlCenter>,
+    pending: Arc<AtomicBool>,
+    adapter_path: Arc<Mutex<Option<String>>>,
+) {
+    loop {
+        let conn = match Connection::new_system() {
+            Ok(c) => c,
+            Err(e) => {
+                log::warn!("[bluetooth] cannot connect to D-Bus system bus: {e} — retry in 10s");
+                thread::sleep(RECONNECT_DELAY);
+                continue;
+            }
+        };
+
+        // Cualquier cambio en /org/bluez sirve de señal: al despertar se relee
+        // el snapshot entero y se compara. NameOwnerChanged cubre el arranque
+        // o reinicio de bluetoothd (sus señales dejan de llegar).
+        let rules = [
+            "type='signal',sender='org.bluez',path_namespace='/org/bluez'",
+            "type='signal',sender='org.freedesktop.DBus',\
+             interface='org.freedesktop.DBus',member='NameOwnerChanged'",
+        ];
+        let mut rules_ok = true;
+        for rule in rules {
+            if let Err(e) = conn.add_match_no_cb(rule) {
+                log::error!("[bluetooth] failed to add D-Bus match rule: {e} — retry in 10s");
+                rules_ok = false;
+                break;
+            }
+        }
+        if !rules_ok {
+            thread::sleep(RECONNECT_DELAY);
+            continue;
+        }
+
+        let mut last = devices::read(&conn);
+        remember(&last, &adapter_path);
+        log::info!(
+            "[bluetooth] initial — available={} powered={} connected={} devices={}",
+            last.state.available,
+            last.state.powered,
+            last.state.connected,
+            last.devices.len()
+        );
+        push(&bar, &ctrl, &pending, &last);
+
+        let mut last_read = Instant::now();
+        loop {
+            let timeout = if last.state.discovering {
+                SCAN_POLL
+            } else {
+                RESYNC_INTERVAL
+            };
+            match conn.channel().read_write(Some(timeout)) {
+                Ok(_) => {}
+                Err(_) => {
+                    log::warn!("[bluetooth] D-Bus disconnected — reconnecting");
+                    break;
+                }
+            }
+
+            while conn.channel().pop_message().is_some() {}
+
+            // El descubrimiento emite ráfagas (RSSI por beacon): no tiene
+            // sentido releer más de una vez cada MIN_READ_GAP.
+            let elapsed = last_read.elapsed();
+            if elapsed < MIN_READ_GAP {
+                thread::sleep(MIN_READ_GAP - elapsed);
+            }
+            last_read = Instant::now();
+
+            let current = devices::read(&conn);
+            if current != last {
+                log_transitions(&last, &current);
+                remember(&current, &adapter_path);
+                last = current;
+                push(&bar, &ctrl, &pending, &last);
+            }
+        }
+
+        thread::sleep(RECONNECT_DELAY);
+    }
+}
+
+fn remember(snapshot: &Snapshot, adapter_path: &Arc<Mutex<Option<String>>>) {
+    if let Ok(mut guard) = adapter_path.lock() {
+        *guard = snapshot.state.adapter.clone();
+    }
+}
+
+fn log_transitions(last: &Snapshot, current: &Snapshot) {
+    if current.state.powered != last.state.powered {
+        log::info!(
+            "[bluetooth] {}",
+            if current.state.powered {
+                "adapter powered on"
+            } else {
+                "adapter powered off"
+            }
+        );
+    }
+    if current.state.connected != last.state.connected {
+        log::info!(
+            "[bluetooth] {}",
+            if current.state.connected {
+                "device connected"
+            } else {
+                "no device connected"
+            }
+        );
+    }
+    if current.state.discovering != last.state.discovering {
+        log::info!(
+            "[bluetooth] discovery {}",
+            if current.state.discovering {
+                "started"
+            } else {
+                "stopped"
+            }
+        );
+    }
+    if current.devices.len() != last.devices.len() {
+        log::info!("[bluetooth] {} devices", current.devices.len());
+    }
+}
+
+fn push(
+    bar: &slint::Weak<crate::StatusBarWindow>,
+    ctrl: &slint::Weak<crate::ControlCenter>,
+    pending: &Arc<AtomicBool>,
+    snapshot: &Snapshot,
+) {
+    if pending.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let bar = bar.clone();
+    let ctrl = ctrl.clone();
+    let pending = pending.clone();
+    let snapshot = snapshot.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        apply(&bar, &ctrl, &snapshot);
+        pending.store(false, Ordering::Release);
+    });
+}
+
+fn apply(
+    bar: &slint::Weak<crate::StatusBarWindow>,
+    ctrl: &slint::Weak<crate::ControlCenter>,
+    snapshot: &Snapshot,
+) {
+    // `BluetoothAdapter` es por-window: la barra dibuja el icono y la página
+    // del control center lee su propia instancia.
+    if let Some(window) = bar.upgrade() {
+        let adapter = window.global::<crate::BluetoothAdapter>();
+        adapter.set_available(snapshot.state.available);
+        adapter.set_powered(snapshot.state.powered);
+        adapter.set_connected(snapshot.state.connected);
+    }
+
+    let Some(window) = ctrl.upgrade() else {
+        return;
+    };
+
+    let adapter = window.global::<crate::BluetoothAdapter>();
+    adapter.set_available(snapshot.state.available);
+    adapter.set_powered(snapshot.state.powered);
+    adapter.set_connected(snapshot.state.connected);
+
+    let devices = window.global::<crate::BluetoothDevicesAdapter>();
+    devices.set_scanning(snapshot.state.discovering);
+    if let Some(model) = apply_rows(&snapshot.devices) {
+        devices.set_devices(model);
+    }
+}
+
+/// Diff contra el modelo vivo: si los paths siguen iguales solo se reescriben
+/// las filas que cambiaron (no se pierde el scroll ni se repinta la lista).
+fn apply_rows(rows: &[DeviceRow]) -> Option<slint::ModelRc<crate::BluetoothDevice>> {
+    let current: Vec<crate::BluetoothDevice> = rows.iter().map(to_slint).collect();
+
+    DEVICE_MODEL.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let model = slot
+            .get_or_insert_with(|| Rc::new(slint::VecModel::from(Vec::new())))
+            .clone();
+
+        let count = model.row_count();
+        if count == current.len()
+            && current
+                .iter()
+                .enumerate()
+                .all(|(i, row)| model.row_data(i).is_some_and(|d| d.path == row.path))
+        {
+            let mut changed = false;
+            for (i, row) in current.into_iter().enumerate() {
+                if !model.row_data(i).is_some_and(|d| same_row(&d, &row)) {
+                    model.set_row_data(i, row);
+                    changed = true;
+                }
+            }
+            return changed.then(|| model.into());
+        }
+
+        let changed = count != 0 || !rows.is_empty();
+        model.set_vec(current);
+        changed.then(|| model.into())
+    })
+}
+
+fn same_row(a: &crate::BluetoothDevice, b: &crate::BluetoothDevice) -> bool {
+    a.path == b.path
+        && a.name == b.name
+        && a.icon == b.icon
+        && a.connected == b.connected
+        && a.paired == b.paired
+        && a.battery == b.battery
+}
+
+fn to_slint(row: &DeviceRow) -> crate::BluetoothDevice {
+    crate::BluetoothDevice {
+        path: row.path.as_str().into(),
+        name: row.name.as_str().into(),
+        icon: row.icon.as_str().into(),
+        connected: row.connected,
+        paired: row.paired,
+        battery: row.battery,
+    }
+}
+
+fn action_loop(
+    rx: mpsc::Receiver<Action>,
+    ctrl: slint::Weak<crate::ControlCenter>,
+    adapter_path: Arc<Mutex<Option<String>>>,
+) {
+    let mut conn: Option<Connection> = None;
+
+    while let Ok(action) = rx.recv() {
+        if conn.is_none() {
+            match Connection::new_system() {
+                Ok(c) => conn = Some(c),
+                Err(e) => {
+                    log::warn!("[bluetooth] actions: cannot connect to D-Bus: {e}");
+                    set_error(&ctrl, "Sin conexión con BlueZ");
                     continue;
                 }
-
-                let mut last = read_state(&conn);
-                log::info!(
-                    "[bluetooth] initial — available={} powered={} connected={}",
-                    last.available,
-                    last.powered,
-                    last.connected
-                );
-                push_coalesced(&weak, &pending, &last);
-
-                loop {
-                    match conn.channel().read_write(Some(RESYNC_INTERVAL)) {
-                        Ok(_) => {}
-                        Err(_) => {
-                            log::warn!("[bluetooth] D-Bus disconnected — reconnecting");
-                            break;
-                        }
-                    }
-
-                    // Vacía las señales (BlueZ puede emitir ráfagas al
-                    // descubrir dispositivos); basta con releer una vez.
-                    while conn.channel().pop_message().is_some() {}
-
-                    let current = read_state(&conn);
-                    if current != last {
-                        if current.powered != last.powered {
-                            log::info!(
-                                "[bluetooth] {}",
-                                if current.powered {
-                                    "adapter powered on"
-                                } else {
-                                    "adapter powered off"
-                                }
-                            );
-                        }
-                        if current.connected != last.connected {
-                            log::info!(
-                                "[bluetooth] {}",
-                                if current.connected {
-                                    "device connected"
-                                } else {
-                                    "no device connected"
-                                }
-                            );
-                        }
-                        last = current;
-                        push_coalesced(&weak, &pending, &last);
-                    }
-                }
-
-                thread::sleep(RECONNECT_DELAY);
             }
-        });
+        }
+        let Some(c) = conn.as_ref() else { continue };
+
+        let Some(adapter) = wait_adapter(&adapter_path) else {
+            log::debug!("[bluetooth] no adapter for {action:?}");
+            continue;
+        };
+
+        match action {
+            Action::SetPower(on) => {
+                let proxy = c.with_proxy(devices::BLUEZ_SERVICE, adapter.as_str(), devices::DBUS_TIMEOUT);
+                if let Err(e) = proxy.set(devices::ADAPTER_IFACE, "Powered", on) {
+                    log::warn!("[bluetooth] set Powered={on}: {e}");
+                    set_error(&ctrl, "No se pudo cambiar el estado");
+                }
+            }
+            Action::SetScan(on) => {
+                // El snapshot puede ir un paso por detrás del click: pedir
+                // StopDiscovery sin descubrimiento activo da error, se ignora.
+                let proxy =
+                    c.with_proxy(devices::BLUEZ_SERVICE, adapter.as_str(), devices::DBUS_TIMEOUT);
+                if on {
+                    let mut filter: HashMap<String, dbus::arg::Variant<Box<dyn dbus::arg::RefArg>>> =
+                        HashMap::new();
+                    filter.insert(
+                        "Transport".to_string(),
+                        dbus::arg::Variant(Box::new("auto".to_string())
+                            as Box<dyn dbus::arg::RefArg>),
+                    );
+                    filter.insert(
+                        "DuplicateData".to_string(),
+                        dbus::arg::Variant(Box::new(false) as Box<dyn dbus::arg::RefArg>),
+                    );
+                    let _: Result<(), dbus::Error> = proxy.method_call(
+                        devices::ADAPTER_IFACE,
+                        "SetDiscoveryFilter",
+                        (filter,),
+                    );
+                    let res: Result<(), dbus::Error> = proxy.method_call(
+                        devices::ADAPTER_IFACE,
+                        "StartDiscovery",
+                        (),
+                    );
+                    if let Err(e) = res {
+                        log::debug!("[bluetooth] StartDiscovery: {e}");
+                    }
+                } else {
+                    let _: Result<(), dbus::Error> = proxy.method_call(
+                        devices::ADAPTER_IFACE,
+                        "StopDiscovery",
+                        (),
+                    );
+                }
+            }
+            Action::Connect(path) => {
+                set_busy(&ctrl, &path);
+                let proxy = c.with_proxy(devices::BLUEZ_SERVICE, path.as_str(), CONNECT_TIMEOUT);
+                let res: Result<(), dbus::Error> =
+                    proxy.method_call(devices::DEVICE_IFACE, "Connect", ());
+                set_busy(&ctrl, "");
+                if let Err(e) = res {
+                    log::warn!("[bluetooth] connect {path}: {e}");
+                    set_error(&ctrl, connect_error(&e));
+                }
+            }
+            Action::Disconnect(path) => {
+                set_busy(&ctrl, &path);
+                let proxy = c.with_proxy(devices::BLUEZ_SERVICE, path.as_str(), devices::DBUS_TIMEOUT);
+                let res: Result<(), dbus::Error> =
+                    proxy.method_call(devices::DEVICE_IFACE, "Disconnect", ());
+                set_busy(&ctrl, "");
+                if let Err(e) = res {
+                    log::warn!("[bluetooth] disconnect {path}: {e}");
+                    set_error(&ctrl, "No se pudo desconectar");
+                }
+            }
+        }
     }
+}
+
+/// El hilo de estado publica la ruta del adaptador en la primera lectura: si
+/// llega una acción antes (arrancar y abrir la página en el mismo instante),
+/// se espera un poco en vez de perderla.
+fn wait_adapter(adapter_path: &Arc<Mutex<Option<String>>>) -> Option<String> {
+    for _ in 0..10 {
+        if let Some(path) = adapter_path.lock().ok().and_then(|p| p.as_ref().cloned()) {
+            return Some(path);
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    None
+}
+
+fn connect_error(e: &dbus::Error) -> &'static str {
+    let name = e.name().map(|n| n.to_string()).unwrap_or_default();
+    match name.as_str() {
+        "org.bluez.Error.AlreadyConnected" => "",
+        "org.bluez.Error.AuthenticationFailed" | "org.bluez.Error.AuthenticationCanceled" => {
+            "Autenticación fallida"
+        }
+        "org.bluez.Error.NotAvailable" | "org.bluez.Error.NotReady" => "Dispositivo no disponible",
+        "org.bluez.Error.InProgress" => "Operación en curso",
+        _ => "No se pudo conectar",
+    }
+}
+
+fn set_busy(ctrl: &slint::Weak<crate::ControlCenter>, path: &str) {
+    let ctrl = ctrl.clone();
+    let path = path.to_string();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(window) = ctrl.upgrade() {
+            window
+                .global::<crate::BluetoothDevicesAdapter>()
+                .set_busy(path.as_str().into());
+        }
+    });
+}
+
+fn set_error(ctrl: &slint::Weak<crate::ControlCenter>, message: &str) {
+    if message.is_empty() {
+        return;
+    }
+    let ctrl = ctrl.clone();
+    let message = message.to_string();
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(window) = ctrl.upgrade() else { return };
+        window
+            .global::<crate::BluetoothDevicesAdapter>()
+            .set_error(message.as_str().into());
+
+        // Un solo timer vivo: cada error nuevo reinicia la cuenta atrás.
+        ERROR_TIMER.with(|slot| {
+            let mut slot = slot.borrow_mut();
+            let timer = slint::Timer::default();
+            let weak = window.as_weak();
+            timer.start(slint::TimerMode::SingleShot, ERROR_VISIBLE, move || {
+                if let Some(window) = weak.upgrade() {
+                    window
+                        .global::<crate::BluetoothDevicesAdapter>()
+                        .set_error("".into());
+                }
+            });
+            *slot = Some(timer);
+        });
+    });
 }

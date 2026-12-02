@@ -1,4 +1,6 @@
 import { Theme } from "../../../ui/styles/theme.slint";
+import { BluetoothAdapter } from "../../bluetooth/bluetooth.slint";
+import { ControlCenterAdapter } from "../adapter.slint";
 
 export component QuickSettings {
     Rectangle {
@@ -25,18 +27,28 @@ export component QuickSettings {
                 }
             }
 
+            // Único tile con acción: abre la página de dispositivos.
+            // Refleja el estado real del adaptador (BluetoothAdapter se
+            // sincroniza también en la ventana del panel).
             Rectangle {
                 width: 48px;
                 height: 48px;
                 border-radius: 12px;
-                background: Theme.primary;
+                background: BluetoothAdapter.powered ? Theme.primary : Theme.surface-container;
+
                 Text {
-                    text: "bluetooth";
+                    text: BluetoothAdapter.powered ? "bluetooth" : "bluetooth_disabled";
                     font-family: Theme.icon-font-family;
                     font-size: 20px;
-                    color: #1a1a1a;
+                    color: BluetoothAdapter.powered ? #1a1a1a : #666666;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+                }
+
+                TouchArea {
+                    clicked => {
+                        ControlCenterAdapter.open-picker("bluetooth");
+                    }
                 }
             }
 

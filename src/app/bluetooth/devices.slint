@@ -1,0 +1,338 @@
+import { Theme } from "../../ui/styles/theme.slint";
+import { BluetoothAdapter } from "bluetooth.slint";
+
+export struct BluetoothDevice {
+    // Ruta D-Bus: identifica la fila y es lo que viaja en los callbacks.
+    path: string,
+    name: string,
+    // Nombre de icono Material ya traducido desde el `Icon` de BlueZ.
+    icon: string,
+    connected: bool,
+    paired: bool,
+    // Porcentaje de batería; -1 = desconocido.
+    battery: int,
+}
+
+export global BluetoothDevicesAdapter {
+    in-out property <[BluetoothDevice]> devices: [];
+    // Adapter1.Discovering.
+    in-out property <bool> scanning: false;
+    // Ruta del dispositivo con una operación en curso.
+    in-out property <string> busy: "";
+    in-out property <string> error: "";
+
+    callback connect(string);
+    callback disconnect(string);
+    callback set-scan(bool);
+    callback set-power(bool);
+    // Volver al dashboard.
+    callback close();
+}
+
+component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <color> icon-color: Theme.on-surface;
+    callback clicked();
+
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: ta.has-hover ? Theme.surface-container-high : transparent;
+
+    Text {
+        text: root.icon;
+        font-family: Theme.icon-font-family;
+        font-size: 18px;
+        color: root.icon-color;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component DeviceRow inherits Rectangle {
+    in property <BluetoothDevice> data;
+    in property <bool> busy;
+    callback activate();
+
+    height: 54px;
+    border-radius: 12px;
+    background: data.connected ? Theme.surface-container-high : (ta.has-hover ? Theme.surface-container-high : transparent);
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 10px;
+        alignment: center;
+
+        Rectangle {
+            width: 36px;
+            height: 36px;
+            border-radius: 18px;
+            background: data.connected ? Theme.primary : Theme.surface-container-highest;
+
+            Text {
+                text: data.icon;
+                font-family: Theme.icon-font-family;
+                font-size: 18px;
+                color: data.connected ? Theme.on-primary : Theme.on-surface;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 1px;
+            alignment: center;
+
+            Text {
+                text: data.name;
+                font-family: Theme.font-family;
+                font-size: 13px;
+                font-weight: data.connected ? 600 : 400;
+                color: Theme.on-surface;
+                overflow: elide;
+            }
+
+            Text {
+                text: data.connected ? "Conectado" : (data.paired ? "Emparejado" : "Disponible");
+                font-family: Theme.font-family;
+                font-size: 11px;
+                color: data.connected ? Theme.on-surface-soft : Theme.on-surface-variant;
+                overflow: elide;
+            }
+        }
+
+        Text {
+            text: root.busy ? "Esperando…" : (data.connected ? "Desconectar" : (data.battery >= 0 ? "\{data.battery}%" : ""));
+            font-family: Theme.font-family;
+            font-size: 11px;
+            color: Theme.on-surface-variant;
+        }
+    }
+
+    ta := TouchArea {
+        clicked => {
+            if (!root.busy) {
+                root.activate();
+            }
+        }
+    }
+}
+
+export component BluetoothPage inherits Rectangle {
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        padding-top: 4px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            height: 36px;
+            spacing: 4px;
+            alignment: center;
+
+            IconButton {
+                icon: "arrow_back";
+                clicked => {
+                    BluetoothDevicesAdapter.close();
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 0px;
+                alignment: center;
+
+                Text {
+                    text: "Bluetooth";
+                    font-family: Theme.font-family;
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: Theme.on-surface;
+                }
+
+                Text {
+                    // Slint interpola con `\{...}`: sin la barra invertida el
+                    // texto sale literal.
+                    text: !BluetoothAdapter.available ? "Sin adaptador" : (!BluetoothAdapter.powered ? "Desactivado" : (BluetoothDevicesAdapter.scanning ? "Buscando dispositivos…" : (BluetoothDevicesAdapter.devices.length == 1 ? "1 dispositivo" : "\{BluetoothDevicesAdapter.devices.length} dispositivos")));
+                    font-family: Theme.font-family;
+                    font-size: 11px;
+                    color: Theme.on-surface-variant;
+                }
+            }
+
+            IconButton {
+                visible: BluetoothAdapter.powered;
+                icon: "refresh";
+                icon-color: BluetoothDevicesAdapter.scanning ? Theme.primary : Theme.on-surface-variant;
+                clicked => {
+                    BluetoothDevicesAdapter.set-scan(!BluetoothDevicesAdapter.scanning);
+                }
+            }
+
+            // Interruptor de encendido del adaptador.
+            Rectangle {
+                width: 44px;
+                height: 24px;
+                border-radius: 12px;
+                background: BluetoothAdapter.powered ? Theme.primary : Theme.surface-container-highest;
+                opacity: BluetoothAdapter.available ? 1.0 : 0.4;
+
+                Rectangle {
+                    width: 18px;
+                    height: 18px;
+                    y: 3px;
+                    x: BluetoothAdapter.powered ? parent.width - 21px : 3px;
+                    border-radius: 9px;
+                    background: BluetoothAdapter.powered ? Theme.on-primary : Theme.on-surface-variant;
+                    animate x {
+                        duration: 120ms;
+                        easing: ease-out;
+                    }
+                }
+
+                TouchArea {
+                    clicked => {
+                        if (BluetoothAdapter.available) {
+                            BluetoothDevicesAdapter.set-power(!BluetoothAdapter.powered);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (BluetoothDevicesAdapter.error != "") : Rectangle {
+            height: 28px;
+            border-radius: 8px;
+            background: Theme.error-container;
+
+            Text {
+                text: BluetoothDevicesAdapter.error;
+                font-family: Theme.font-family;
+                font-size: 11px;
+                color: Theme.on-error-container;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if (!BluetoothAdapter.available) : VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 10px;
+
+            Text {
+                text: "bluetooth_disabled";
+                font-family: Theme.icon-font-family;
+                font-size: 40px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: "No hay adaptador Bluetooth";
+                font-family: Theme.font-family;
+                font-size: 12px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+        }
+
+        if (BluetoothAdapter.available && !BluetoothAdapter.powered) : VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 10px;
+
+            Text {
+                text: "bluetooth_disabled";
+                font-family: Theme.icon-font-family;
+                font-size: 40px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: "Bluetooth está desactivado";
+                font-family: Theme.font-family;
+                font-size: 12px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+
+            Rectangle {
+                width: 104px;
+                height: 32px;
+                border-radius: 16px;
+                background: enable.has-hover ? Theme.surface-container-highest : Theme.primary;
+
+                Text {
+                    text: "Activar";
+                    font-family: Theme.font-family;
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: Theme.on-primary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                enable := TouchArea {
+                    clicked => {
+                        BluetoothDevicesAdapter.set-power(true);
+                    }
+                }
+            }
+        }
+
+        if (BluetoothAdapter.powered && BluetoothDevicesAdapter.devices.length == 0) : VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 8px;
+
+            Text {
+                text: BluetoothDevicesAdapter.scanning ? "Buscando dispositivos…" : "No hay dispositivos";
+                font-family: Theme.font-family;
+                font-size: 12px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: BluetoothDevicesAdapter.scanning ? "Activa el emparejamiento en tu dispositivo" : "Pulsa el botón de buscar";
+                font-family: Theme.font-family;
+                font-size: 11px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+        }
+
+        if (BluetoothAdapter.powered && BluetoothDevicesAdapter.devices.length > 0) : Flickable {
+            vertical-stretch: 1;
+            viewport-width: self.width;
+            viewport-height: list.preferred-height;
+
+            list := VerticalLayout {
+                spacing: 2px;
+
+                for d[i] in BluetoothDevicesAdapter.devices : DeviceRow {
+                    data: d;
+                    busy: BluetoothDevicesAdapter.busy == d.path;
+                    activate => {
+                        if (d.connected) {
+                            BluetoothDevicesAdapter.disconnect(d.path);
+                        } else {
+                            BluetoothDevicesAdapter.connect(d.path);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

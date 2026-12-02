@@ -1,3 +1,4 @@
+use crate::app::bluetooth::BluetoothHandle;
 use slint::ComponentHandle;
 use slint_layer_shell::wayland_adapter::WinHandle;
 use std::cell::{Cell, RefCell};
@@ -46,6 +47,7 @@ struct Panel {
     visible: Cell<bool>,
     handler: WinHandle,
     weak: slint::Weak<crate::ControlCenter>,
+    bluetooth: BluetoothHandle,
 }
 
 impl Panel {
@@ -57,6 +59,22 @@ impl Panel {
                 .global::<crate::ControlCenterAdapter>()
                 .set_is_open(value);
         }
+    }
+
+    /// `picker` también vive en la instancia del panel.
+    fn set_picker(&self, name: &str) {
+        if let Some(window) = self.weak.upgrade() {
+            window
+                .global::<crate::ControlCenterAdapter>()
+                .set_picker(name.into());
+        }
+    }
+
+    /// Cerrar la página vuelve al dashboard y, si era la de Bluetooth, corta
+    /// el descubrimiento (gasta batería y no termina solo).
+    fn reset_picker(&self) {
+        self.bluetooth.set_scan(false);
+        self.set_picker("");
     }
 
     fn open(self: &Rc<Self>) {
@@ -80,6 +98,7 @@ impl Panel {
         }
         stop(&HOVER_TIMER);
         stop(&OPEN_TIMER);
+        self.reset_picker();
         self.set_open(false);
 
         // Si el show todavía no ocurrió, no hay surface que ocultar.
@@ -131,6 +150,7 @@ impl ControlCenterController {
         window: &crate::StatusBarWindow,
         ctrl_weak: slint::Weak<crate::ControlCenter>,
         ctrl_handler: WinHandle,
+        bluetooth: BluetoothHandle,
     ) {
         let adapter = window.global::<crate::ControlCenterAdapter>();
         let media = window.global::<crate::MediaAdapter>();
@@ -140,6 +160,7 @@ impl ControlCenterController {
             visible: Cell::new(false),
             handler: ctrl_handler,
             weak: ctrl_weak.clone(),
+            bluetooth,
         });
 
         // Click: sigue funcionando como toggle además del hover.
@@ -152,17 +173,31 @@ impl ControlCenterController {
         let p = panel.clone();
         media.on_hover_leave(move || p.schedule_close());
 
-        // Mientras el puntero esté dentro del panel no se cierra.
+        // Los callbacks que dispara el panel se registran en la instancia del
+        // panel: un global es por-window, el de la barra nunca los recibe.
         let p = panel;
         if let Some(ctrl) = ctrl_weak.upgrade() {
-            ctrl.global::<crate::ControlCenterAdapter>()
-                .on_panel_hover(move |inside: bool| {
-                    if inside {
-                        p.keep_open();
-                    } else {
-                        p.schedule_close();
-                    }
-                });
+            let adapter = ctrl.global::<crate::ControlCenterAdapter>();
+
+            let panel = p.clone();
+            adapter.on_panel_hover(move |inside: bool| {
+                if inside {
+                    panel.keep_open();
+                } else {
+                    panel.schedule_close();
+                }
+            });
+
+            let panel = p.clone();
+            adapter.on_open_picker(move |name: slint::SharedString| {
+                panel.set_picker(name.as_str());
+                if name.as_str() == "bluetooth" {
+                    panel.bluetooth.set_scan(true);
+                }
+            });
+
+            let panel = p.clone();
+            adapter.on_close_picker(move || panel.reset_picker());
         }
     }
 }

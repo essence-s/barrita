@@ -60,6 +60,29 @@ TouchArea {
 
 En Rust: dwell de 120ms antes de abrir (no se abre al pasar de camino), gracia de 400ms al salir cancelada por `ControlCenterAdapter.panel-hover(true)` cuando el puntero entra al panel, y el click sigue funcionando como toggle. Los timers (`Timer` single-shot) viven en `thread_local` y los callbacks corren en el hilo de UI.
 
+## Bluetooth (icono de barra + página del control center)
+
+El tile de Bluetooth de Quick Settings abre `BluetoothPage`, que sustituye al
+`Dashboard` dentro del mismo surface (no otra layer surface).
+
+- **Un solo hilo lee BlueZ** (`src/app/bluetooth/`): una conexión, un
+  `GetManagedObjects` → `Snapshot { state, devices }`, y se empuja a las **dos**
+  ventanas. `BluetoothAdapter` es por-window: la página lee la instancia del
+  panel; si solo se actualiza la de la barra, la página no ve `powered`.
+- **Los callbacks los dispara el panel** (`open-picker`, `close-picker`) y por
+  eso se registran en la instancia del `ControlCenter`, no en la barra.
+- **Las acciones van por `mpsc` a un hilo de comandos**: `Connect` puede tardar
+  segundos; hacerlo en el callback de la UI congela el panel.
+- **Descubrimiento acotado**: `SetDiscoveryFilter(DuplicateData=false)` +
+  `StartDiscovery` al abrir la página, `StopDiscovery` al volver al dashboard o
+  cerrar el panel. Mientras descubre se relee como mucho 1/s (`SCAN_POLL`); en
+  reposo 30s. Entre lecturas, suelo de 200ms (`MIN_READ_GAP`) aunque lleguen
+  ráfagas de señales.
+- **RSSI no se muestra**: cambia en cada beacon y reescribiría el modelo en
+  bucle. Solo se usa como pista de presencia (sin anuncio y sin emparejar, el
+  dispositivo no está disponible). El modelo se actualiza por diff de filas
+  para no perder el scroll.
+
 ## Barra Material 3 (placa + cápsulas)
 
 La barra es una placa translúcida que Hyprland difumina (`layerrule` sobre el
