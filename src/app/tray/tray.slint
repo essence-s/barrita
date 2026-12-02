@@ -49,16 +49,21 @@ export component TrayWidget inherits Rectangle {
                 image-fit: contain;
             }
 
+            // Un solo TouchArea sin `clicked`: así el botón decide la acción.
+            // Izquierdo = activar el item (abre la app, como el SNI Activate);
+            // derecho = menú flotante junto al icono. El press previo ya lo
+            // filtra Slint: solo llega el `up` del botón pulsado aquí.
             TouchArea {
-                clicked => {
-                    TrayAdapter.right-clicked(i, self.absolute-position.x);
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.up) {
+                        if (event.button == PointerEventButton.left) {
+                            TrayAdapter.item-clicked(i);
+                        }
+                        if (event.button == PointerEventButton.right) {
+                            TrayAdapter.right-clicked(i, self.absolute-position.x);
+                        }
+                    }
                 }
-                // clicked => { TrayAdapter.item-clicked(i); }
-                // pointer-event(event) => {
-                //     if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
-                //         TrayAdapter.right-clicked(i);
-                //     }
-                // }
             }
         }
     }

@@ -37,6 +37,7 @@ Reglas que ya costaron un bug (el widget de media no abría el panel):
 - **`is-open` se escribe en la instancia del panel.** Los globals de Slint son **por-window**: setearlo desde `StatusBarWindow` no mueve nada. El controller recibe `slint::Weak<crate::ControlCenter>` (mismo patrón que `popup.as_weak()` para el tray) y lo usa para el estado que dibuja el .slint.
 - **Mostrar y después marcar el estado.** `show_again()` y recién 16ms después `is-open = true`, si no la animación aparece ya terminada; al cerrar, `is-open = false`, animar (200ms) y ocultar a los 210ms.
 - **`tray-popup` se mueve con `WinHandle::set_margins`.** El surface mide exactamente el menú (200x200, `TOP|RIGHT`, margen superior 34) y la x la fija el margen derecho, alineado con el borde del icono pulsado (`right-clicked(int, length)` pasa `absolute-position.x`). `set_margins` es solo posición: no pide `configure` ni redraw, y se aplica **antes** de `show_again` para que no aparezca un frame en la posición anterior. No volver al surface a ancho completo + `popup-x`: obligaba a recortar la input region a mano y asumía 1366 de ancho de pantalla.
+- **Cada icono del tray tiene un solo `TouchArea` con `pointer-event`**, sin `clicked`: izquierdo = `item-clicked` (SNI `Activate`, abre la app) y derecho = `right-clicked` (menú). `clicked` no distingue botón, y el seat ya entrega `PointerEventButton.left/right` mapeados en `win_impl.rs`.
 - Verificación rápida de geometría real: `hyprctl layers` muestra `xywh` de cada surface por namespace.
 
 ### Apertura por hover
