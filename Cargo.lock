@@ -4565,7 +4565,7 @@ dependencies = [
 [[package]]
 name = "slint-layer-shell"
 version = "0.1.0"
-source = "git+https://github.com/essence-s/slint-layer-shell#6e8c5d0505eec03fb6dfd0f13401b58ae9f6c784"
+source = "git+https://github.com/essence-s/slint-layer-shell#d363d19d32649bb9c1981454aaeb7d89c49441c4"
 dependencies = [
  "i-slint-core",
  "i-slint-renderer-skia",

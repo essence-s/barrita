@@ -49,12 +49,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .build()
         .unwrap();
 
-    // Surface del tamaño del menú, anclado arriba-derecha: se coloca junto al
-    // icono pulsado moviendo solo el margen derecho con
-    // `WinHandle::set_margins` (ver TrayController). Al medir exactamente lo
-    // que se ve, la input region es el surface entero: no hay recorte manual.
-    // Capa Overlay: el menú tiene que quedar por encima del backdrop que
-    // captura el click de fuera (ese sí va en Top, como la barra).
+    // Menú del tray anclado arriba-derecha: se coloca junto al icono pulsado
+    // moviendo solo el margen derecho con `WinHandle::set_margins` (ver
+    // TrayController). Capa Overlay: el menú tiene que quedar por encima del
+    // backdrop que captura el click de fuera (ese sí va en Top, como la barra).
+    // Tamaño inicial; el alto real es el del menú: TrayController llama a
+    // `WinHandle::set_size` con el alto calculado de los items antes de
+    // mostrarlo (ver TrayController::menu_height).
     let popup_conf = WindowConf::builder()
         .width(200_u32)
         .height(200_u32)

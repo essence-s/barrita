@@ -18,7 +18,6 @@ export global TrayAdapter {
     callback right-clicked(int, length);
     in-out property <[PopupMenuItem]> popup-items:[{ id:1, label:"discord", enabled:false, is-separator:false, is-checked:false }];
     callback menu-item-selected(int);
-    callback show-popup;
 }
 
 export component TrayWidget inherits Rectangle {

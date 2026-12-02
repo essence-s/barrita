@@ -1,7 +1,10 @@
 use slint::ComponentHandle;
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 use std::thread;
 use system_tray::client::{ActivateRequest, Client};
 use system_tray::item::IconPixmap;
@@ -19,6 +22,16 @@ const ICON_WIDTH: i32 = 18;
 const POPUP_TOP: i32 = 34;
 // Aire mínimo hasta los bordes de la pantalla.
 const SCREEN_GAP: i32 = 4;
+// Alto máximo del menú (~16 filas): `WindowConf` arranca en este alto y
+// `TrayController` redimensiona el surface a cada menú (`WinHandle::set_size`).
+// Más filas que esto se recortan.
+const POPUP_MAX_HEIGHT: i32 = 480;
+// Filas del VerticalLayout de popup.slint (alto de fila, separador, spacing
+// entre filas y padding arriba/abajo). Si cambia el layout, cambian estos.
+const MENU_ROW: i32 = 28;
+const MENU_SEPARATOR: i32 = 1;
+const MENU_SPACING: i32 = 2;
+const MENU_PADDING: i32 = 4;
 
 #[derive(Clone, Default)]
 struct RawItem {
@@ -40,7 +53,13 @@ struct FlatMenuItem {
 #[derive(Debug)]
 enum TrayCommand {
     Activate(ActivateRequest),
-    ShowMenu { index: i32 },
+    ShowMenu { index: i32, icon_x: f32 },
+}
+
+thread_local! {
+    // `WinHandle` no es Send (lleva el LoopHandle con Rc): se guardan en el
+    // hilo de UI y el closure de `invoke_from_event_loop` los toma de aquí.
+    static MENU_HANDLES: RefCell<Option<(WinHandle, WinHandle)>> = const { RefCell::new(None) };
 }
 
 fn best_icon<'a>(pixmaps: &'a [IconPixmap], target: u32) -> Option<&'a IconPixmap> {
@@ -139,6 +158,26 @@ fn build_flat_menu_items(menu: &TrayMenu) -> Vec<FlatMenuItem> {
         .collect()
 }
 
+// Alto que necesita el menú para estos items: el mismo cálculo que hace el
+// VerticalLayout de popup.slint, acotado al alto máximo del surface.
+fn menu_height(items: &[FlatMenuItem]) -> i32 {
+    if items.is_empty() {
+        return 0;
+    }
+    let rows: i32 = items
+        .iter()
+        .map(|it| {
+            if it.is_separator {
+                MENU_SEPARATOR
+            } else {
+                MENU_ROW
+            }
+        })
+        .sum();
+    let gaps = MENU_SPACING * (items.len() as i32 - 1);
+    (rows + gaps + MENU_PADDING * 2).clamp(MENU_ROW, POPUP_MAX_HEIGHT)
+}
+
 fn update_ui(weak: &slint::Weak<crate::StatusBarWindow>, items: Vec<RawItem>) {
     let w = weak.clone();
     let _ = slint::invoke_from_event_loop(move || {
@@ -173,9 +212,10 @@ impl TrayController {
         let (cmd_tx, mut cmd_rx) = tokio::sync::mpsc::channel::<TrayCommand>(16);
         let addresses: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let active_menu: Arc<Mutex<Option<(String, String)>>> = Arc::new(Mutex::new(None));
-        // Estado real del menú: `show-popup` se usa para abrir y para cerrar,
-        // y el backdrop tiene que seguir exactamente ese estado.
-        let menu_open = Rc::new(Cell::new(false));
+        // Estado real del menú, compartido con el hilo del cliente: se abre
+        // cuando llegan los items (así aparece con su alto definitivo) y se
+        // cierra por ítem elegido, segundo click derecho o click fuera.
+        let menu_open = Arc::new(AtomicBool::new(false));
 
         let adapter = window.global::<crate::TrayAdapter>();
         adapter.on_item_clicked({
@@ -187,7 +227,7 @@ impl TrayController {
             move |index| {
                 // Un click izquierdo en cualquier icono también cierra el menú
                 // que estuviera abierto (como el click fuera).
-                if open.replace(false) {
+                if open.swap(false, Ordering::Relaxed) {
                     ph.hide();
                     bh.hide();
                 }
@@ -205,28 +245,21 @@ impl TrayController {
             }
         });
 
+        // Click derecho: abre el menú del icono, o cierra el que esté abierto.
+        // La apertura real la hace el hilo del cliente en cuanto tiene los
+        // items, para que el menú aparezca ya con su alto definitivo.
         adapter.on_right_clicked({
             let cmd_tx = cmd_tx.clone();
-            let w = weak.clone();
             let ph = popup_handler.clone();
+            let bh = backdrop_handler.clone();
+            let open = menu_open.clone();
             move |index, icon_x| {
-                let Some(win) = w.upgrade() else { return };
-                // Anclado TOP|RIGHT: `right` es la distancia al borde derecho
-                // de la pantalla, así el borde derecho del menú cae sobre el
-                // del icono. Se aplica antes de mostrar: `show_again` ya lleva
-                // el margen nuevo, sin parpadeo en la posición anterior.
-                let scale = win.window().scale_factor();
-                let screen_w = (win.window().size().width as f32 / scale) as i32;
-                let right = (screen_w - (icon_x.round() as i32 + ICON_WIDTH)).clamp(
-                    SCREEN_GAP,
-                    (screen_w - MENU_WIDTH - SCREEN_GAP).max(SCREEN_GAP),
-                );
-                ph.set_margins(POPUP_TOP, right, 0, 0);
-
-                let a = win.global::<crate::TrayAdapter>();
-                a.invoke_show_popup();
-
-                let _ = cmd_tx.try_send(TrayCommand::ShowMenu { index });
+                if open.swap(false, Ordering::Relaxed) {
+                    ph.hide();
+                    bh.hide();
+                    return;
+                }
+                let _ = cmd_tx.try_send(TrayCommand::ShowMenu { index, icon_x });
             }
         });
 
@@ -252,33 +285,10 @@ impl TrayController {
                     ));
                     ph.hide();
                     bh.hide();
-                    open.set(false);
+                    open.store(false, Ordering::Relaxed);
                 }
             });
         }
-
-        adapter.on_show_popup({
-            let ph = popup_handler.clone();
-            let bh = backdrop_handler.clone();
-            let pw = popup_weak.clone();
-            let open = menu_open.clone();
-            move || {
-                if open.get() {
-                    open.set(false);
-                    ph.hide();
-                    bh.hide();
-                } else {
-                    open.set(true);
-                    // El backdrop primero: si apareciera después habría un
-                    // frame con el menú ya visible y sin click-fuera activo.
-                    bh.show_again();
-                    ph.show_again();
-                }
-                if let Some(p) = pw.upgrade() {
-                    p.set_render_trigger(p.get_render_trigger() + 1);
-                }
-            }
-        });
 
         // Click fuera del menú (en el backdrop): cerrar menú y backdrop.
         if let Some(backdrop) = backdrop_weak.upgrade() {
@@ -287,13 +297,19 @@ impl TrayController {
             let bh = backdrop_handler.clone();
             let open = menu_open.clone();
             ba.on_clicked(move || {
-                if !open.replace(false) {
+                if !open.swap(false, Ordering::Relaxed) {
                     return;
                 }
                 ph.hide();
                 bh.hide();
             });
         }
+
+        // Handles del menú para el closure que corre en el hilo de UI.
+        MENU_HANDLES.with(|h| {
+            *h.borrow_mut() = Some((popup_handler.clone(), backdrop_handler.clone()));
+        });
+        let menu_open_flag = menu_open.clone();
 
         thread::spawn(move || {
             let rt = match tokio::runtime::Runtime::new() {
@@ -364,7 +380,7 @@ impl TrayController {
                                         log::error!("[tray] activation failed: {e}");
                                     }
                                 }
-                                Some(TrayCommand::ShowMenu { index }) => {
+                                Some(TrayCommand::ShowMenu { index, icon_x }) => {
                                     log::info!("[tray] showing menu for index {index}");
                                     let (address, menu_path, flat_items) = {
                                         let map = items_map.lock().unwrap();
@@ -392,6 +408,12 @@ impl TrayController {
                                         (addr, menu_path, flat)
                                     };
 
+                                    if flat_items.is_empty() {
+                                        log::info!("[tray] index {index} sin menú");
+                                        continue;
+                                    }
+
+                                    let height = menu_height(&flat_items);
                                     let popup_items: Vec<crate::PopupMenuItem> = flat_items
                                         .iter()
                                         .map(|fi| crate::PopupMenuItem {
@@ -408,18 +430,54 @@ impl TrayController {
                                     let addr_set = address.clone();
                                     let path_set = menu_path.clone();
                                     let pw = popup_weak.clone();
+                                    let open = menu_open_flag.clone();
                                     let _ = slint::invoke_from_event_loop(move || {
+                                        let (Some(popup), Some(window)) =
+                                            (pw.upgrade(), w.upgrade())
+                                        else {
+                                            return;
+                                        };
+                                        let handles = MENU_HANDLES.with(|h| h.borrow().clone());
+                                        let Some((ph, bh)) = handles else { return };
                                         *am.lock().unwrap() = Some((addr_set, path_set));
+
+                                        // Anclado TOP|RIGHT: `right` es la
+                                        // distancia al borde derecho de la
+                                        // pantalla, así el borde derecho del
+                                        // menú cae sobre el del icono.
+                                        let scale = window.window().scale_factor();
+                                        let screen_w =
+                                            (window.window().size().width as f32 / scale) as i32;
+                                        let right = (screen_w
+                                            - (icon_x.round() as i32 + ICON_WIDTH))
+                                            .clamp(
+                                                SCREEN_GAP,
+                                                (screen_w - MENU_WIDTH - SCREEN_GAP)
+                                                    .max(SCREEN_GAP),
+                                            );
+                                        ph.set_margins(POPUP_TOP, right, 0, 0);
+
                                         let model = Rc::new(slint::VecModel::from(popup_items));
-                                        if let Some(window) = w.upgrade() {
-                                            let adapter = window.global::<crate::TrayAdapter>();
-                                            adapter.set_popup_items(model.clone().into());
-                                        }
-                                        if let Some(popup) = pw.upgrade() {
-                                            let pa = popup.global::<crate::TrayAdapter>();
-                                            pa.set_popup_items(model.into());
-                                            popup.set_render_trigger(popup.get_render_trigger() + 1);
-                                        }
+                                        window
+                                            .global::<crate::TrayAdapter>()
+                                            .set_popup_items(model.clone().into());
+                                        let pa = popup.global::<crate::TrayAdapter>();
+                                        pa.set_popup_items(model.into());
+                                        popup.set_menu_height(height as f32);
+                                        popup.set_render_trigger(
+                                            popup.get_render_trigger() + 1,
+                                        );
+                                        // El surface mide justo el menú: sin
+                                        // hueco transparente debajo, el click
+                                        // fuera del menú ya cae en el backdrop.
+                                        ph.set_size(MENU_WIDTH as u32, height as u32);
+
+                                        // Mostrar con el contenido ya listo:
+                                        // primero el backdrop, si no hay un
+                                        // frame con el menú y sin click-fuera.
+                                        open.store(true, Ordering::Relaxed);
+                                        bh.show_again();
+                                        ph.show_again();
                                     });
 
                                     if !menu_path.is_empty() {

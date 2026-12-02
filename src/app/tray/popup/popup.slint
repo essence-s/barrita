@@ -3,16 +3,25 @@ import { TrayAdapter, PopupMenuItem } from "../tray.slint";
 
 export component TrayPopup inherits Window {
     in-out property <int> render-trigger;
+    // Alto del menú para los items actuales (lo fija TrayController con el
+    // mismo cálculo que este VerticalLayout). El surface mide justo esto: el
+    // controller llama a WinHandle::set_size con el mismo alto.
+    in-out property <length> menu-height: 200px;
     no-frame: true;
     background: transparent;
-    // El surface mide exactamente el menú: su posición la fija el margen del
-    // layer surface (WinHandle::set_margins desde TrayController).
+    // La posición la fija el margen del layer surface (WinHandle::set_margins
+    // desde TrayController).
     width: 200px;
-    height: 200px;
+    height: menu-height;
 
     Rectangle {
+        // Pegada al borde superior: Slint centra verticalmente un root de alto
+        // fijo cuando es menor que la ventana, y entonces la placa no coincide
+        // con la input region. Aquí la ventana ya mide `menu-height`, pero el
+        // ancla explícita no cuesta nada y evita repetir el bug.
+        y: 0px;
         width: 200px;
-        height: 200px;
+        height: 100%;
         background: Theme.surface-container-high;
         border-radius: 8px;
         opacity: render-trigger == 0 ? 0.999 : 1.0;
