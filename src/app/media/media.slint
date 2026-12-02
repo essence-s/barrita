@@ -74,11 +74,19 @@ export component MediaWidget {
                     }
 
                     // Bloque de media: cápsula con aire arriba/abajo (2px) y
-                    // carátula blur de fondo. Píldora completa,
+                    // carátula blur de fondo. Píldora completa.
+                    // El relleno va SIEMPRE, no solo con carátula: sin artwork
+                    // la píldora interior quedaba transparente y se perdía
+                    // contra la cápsula exterior. Con carátula encima, ese
+                    // relleno no se ve.
                     Rectangle {
                         height: 22px;
                         border-radius: 11px;
                         clip: true;
+                        // Tonal claro translúcido (mismo blanco que el state
+                        // layer del botón play): la cápsula se ve sin carátula
+                        // sin quedar como placa oscura, y deja pasar el blur.
+                        background: #ffffff12;
 
                         Image {
                             x: -1px;
