@@ -13,7 +13,9 @@ export global TrayAdapter {
     in-out property <[image]> item-icons;
     in-out property <[string]> item-tooltips;
     callback item-clicked(int);
-    callback right-clicked(int);
+    // icon-x: borde izquierdo del icono en coordenadas de ventana (la barra
+    // empieza en x=0), para colocar el menú flotante sobre él.
+    callback right-clicked(int, length);
     in-out property <[PopupMenuItem]> popup-items:[{ id:1, label:"discord", enabled:false, is-separator:false, is-checked:false }];
     callback menu-item-selected(int);
     callback show-popup;
@@ -48,7 +50,9 @@ export component TrayWidget inherits Rectangle {
             }
 
             TouchArea {
-                clicked => { TrayAdapter.right-clicked(i); }
+                clicked => {
+                    TrayAdapter.right-clicked(i, self.absolute-position.x);
+                }
                 // clicked => { TrayAdapter.item-clicked(i); }
                 // pointer-event(event) => {
                 //     if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {

@@ -5,62 +5,65 @@ export component TrayPopup inherits Window {
     in-out property <int> render-trigger;
     no-frame: true;
     background: transparent;
+    // El surface mide exactamente el menú: su posición la fija el margen del
+    // layer surface (WinHandle::set_margins desde TrayController).
     width: 200px;
-    // height: 300px;
+    height: 200px;
 
-    VerticalLayout {
-        Rectangle {
-            background: Theme.surface-container-high;
-            border-radius: 8px;
-            opacity: render-trigger == 0 ? 0.999 : 1.0;
-            VerticalLayout {
-                padding: 4px;
-                spacing: 2px;
+    Rectangle {
+        width: 200px;
+        height: 200px;
+        background: Theme.surface-container-high;
+        border-radius: 8px;
+        opacity: render-trigger == 0 ? 0.999 : 1.0;
 
-                for item in TrayAdapter.popup-items: Rectangle {
-                    height: item.is-separator ? 1px : 28px;
-                    background: ta.has-hover && !item.is-separator && item.enabled ? Theme.surface-container-highest : item.is-separator ? Theme.outline-variant : transparent;
-                    border-radius: 4px;
+        VerticalLayout {
+            padding: 4px;
+            spacing: 2px;
+
+            for item in TrayAdapter.popup-items: Rectangle {
+                height: item.is-separator ? 1px : 28px;
+                background: ta.has-hover && !item.is-separator && item.enabled ? Theme.surface-container-highest : item.is-separator ? Theme.outline-variant : transparent;
+                border-radius: 4px;
+
+                Rectangle {
+                    visible: item.is-separator;
+                    height: 1px;
+                    background: Theme.outline-variant;
+                }
+
+                HorizontalLayout {
+                    visible: !item.is-separator;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    alignment: start;
+                    spacing: 6px;
 
                     Rectangle {
-                        visible: item.is-separator;
-                        height: 1px;
-                        background: Theme.outline-variant;
-                    }
-
-                    HorizontalLayout {
-                        visible: !item.is-separator;
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        alignment: start;
-                        spacing: 6px;
-
-                        Rectangle {
-                            width: 16px;
-                            height: 16px;
-                            visible: item.is-checked;
-                            Text {
-                                text: "✓";
-                                color: Theme.on-surface;
-                                font-size: 12px;
-                            }
-                        }
-
+                        width: 16px;
+                        height: 16px;
+                        visible: item.is-checked;
                         Text {
-                            text: item.label;
-                            color: item.enabled ? Theme.on-surface : Theme.on-surface-variant;
+                            text: "✓";
+                            color: Theme.on-surface;
                             font-size: 12px;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
                         }
                     }
 
-                    ta := TouchArea {
-                        visible: !item.is-separator;
-                        enabled: item.enabled;
-                        clicked => {
-                            TrayAdapter.menu-item-selected(item.id);
-                        }
+                    Text {
+                        text: item.label;
+                        color: item.enabled ? Theme.on-surface : Theme.on-surface-variant;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+
+                ta := TouchArea {
+                    visible: !item.is-separator;
+                    enabled: item.enabled;
+                    clicked => {
+                        TrayAdapter.menu-item-selected(item.id);
                     }
                 }
             }

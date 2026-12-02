@@ -40,11 +40,15 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .build()
         .unwrap();
 
+    // Surface del tamaño del menú, anclado arriba-derecha: se coloca junto al
+    // icono pulsado moviendo solo el margen derecho con
+    // `WinHandle::set_margins` (ver TrayController). Al medir exactamente lo
+    // que se ve, la input region es el surface entero: no hay recorte manual.
     let popup_conf = WindowConf::builder()
         .width(200_u32)
         .height(200_u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::RIGHT)
-        .margins(34, 0, 0, 4)
+        .margins(34, 0, 0, 0)
         .exclusive_zone(-1)
         .layer_type(LayerType::Top)
         .build()

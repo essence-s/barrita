@@ -9,6 +9,16 @@ use system_tray::menu::{MenuType, ToggleState, ToggleType, TrayMenu};
 
 pub mod popup;
 
+// El surface del popup mide justo el menú y va anclado TOP|RIGHT: la x la fija
+// el margen derecho del layer surface, calculado para alinear el borde derecho
+// del menú con el del icono pulsado.
+const MENU_WIDTH: i32 = 200;
+const ICON_WIDTH: i32 = 18;
+// Alto de la barra: el popup cuelga justo debajo de ella.
+const POPUP_TOP: i32 = 34;
+// Aire mínimo hasta los bordes de la pantalla.
+const SCREEN_GAP: i32 = 4;
+
 #[derive(Clone, Default)]
 struct RawItem {
     icon_pixels: Vec<u8>,
@@ -179,11 +189,24 @@ impl TrayController {
         adapter.on_right_clicked({
             let cmd_tx = cmd_tx.clone();
             let w = weak.clone();
-            move |index| {
-                if let Some(win) = w.upgrade() {
-                    let a = win.global::<crate::TrayAdapter>();
-                    a.invoke_show_popup();
-                }
+            let ph = popup_handler.clone();
+            move |index, icon_x| {
+                let Some(win) = w.upgrade() else { return };
+                // Anclado TOP|RIGHT: `right` es la distancia al borde derecho
+                // de la pantalla, así el borde derecho del menú cae sobre el
+                // del icono. Se aplica antes de mostrar: `show_again` ya lleva
+                // el margen nuevo, sin parpadeo en la posición anterior.
+                let scale = win.window().scale_factor();
+                let screen_w = (win.window().size().width as f32 / scale) as i32;
+                let right = (screen_w - (icon_x.round() as i32 + ICON_WIDTH)).clamp(
+                    SCREEN_GAP,
+                    (screen_w - MENU_WIDTH - SCREEN_GAP).max(SCREEN_GAP),
+                );
+                ph.set_margins(POPUP_TOP, right, 0, 0);
+
+                let a = win.global::<crate::TrayAdapter>();
+                a.invoke_show_popup();
+
                 let _ = cmd_tx.try_send(TrayCommand::ShowMenu { index });
             }
         });
