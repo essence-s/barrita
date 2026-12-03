@@ -1,3 +1,4 @@
+use crate::services::publisher::Publisher;
 use dbus::ffidisp::{BusType, Connection, ConnectionItem};
 use mpris::{PlaybackStatus, PlayerFinder};
 use slint::ComponentHandle;
@@ -27,20 +28,6 @@ impl MediaState {
             art_url: String::new(),
         }
     }
-}
-
-fn push_state(window: &slint::Weak<crate::StatusBarWindow>, state: &MediaState) {
-    let state = state.clone();
-    let w = window.clone();
-    let _ = slint::invoke_from_event_loop(move || {
-        if let Some(w) = w.upgrade() {
-            let a = w.global::<crate::MediaAdapter>();
-            a.set_has_player(state.has_player);
-            a.set_status(state.status.into());
-            a.set_title(state.title.into());
-            a.set_artist(state.artist.into());
-        }
-    });
 }
 
 /// Lee el player activo (Playing > Paused > con track > primero).
@@ -116,7 +103,7 @@ fn should_refresh(msg: &dbus::Message) -> bool {
 /// para que el llamador gestione la carátula por separado.
 fn refresh_if_changed(
     finder: &PlayerFinder,
-    window: &slint::Weak<crate::StatusBarWindow>,
+    publisher: &Publisher<MediaState>,
     last: &mut MediaState,
     initialized: &mut bool,
 ) -> MediaState {
@@ -134,7 +121,7 @@ fn refresh_if_changed(
             current.artist,
             current.title
         );
-        push_state(window, &current);
+        publisher.publish(current.clone());
     }
     current
 }
@@ -231,6 +218,18 @@ impl MediaController {
             .on_previous(|| control_action("previous"));
 
         let weak = window.as_weak();
+        let publisher = {
+            let weak = weak.clone();
+            Publisher::new(move |state: MediaState| {
+                if let Some(window) = weak.upgrade() {
+                    let adapter = window.global::<crate::MediaAdapter>();
+                    adapter.set_has_player(state.has_player);
+                    adapter.set_status(state.status.as_str().into());
+                    adapter.set_title(state.title.as_str().into());
+                    adapter.set_artist(state.artist.as_str().into());
+                }
+            })
+        };
 
         thread::spawn(move || loop {
             let conn = match Connection::get_private(BusType::Session) {
@@ -278,7 +277,7 @@ impl MediaController {
             let mut initialized = false;
             let generation = Arc::new(AtomicU64::new(0));
             let mut last_art = String::new();
-            let current = refresh_if_changed(&finder, &weak, &mut last, &mut initialized);
+            let current = refresh_if_changed(&finder, &publisher, &mut last, &mut initialized);
             if current.art_url != last_art {
                 last_art = current.art_url.clone();
                 spawn_cover_load(&weak, &generation, current.art_url);
@@ -294,7 +293,7 @@ impl MediaController {
                     && should_refresh(msg)
                 {
                     let current =
-                        refresh_if_changed(&finder, &weak, &mut last, &mut initialized);
+                        refresh_if_changed(&finder, &publisher, &mut last, &mut initialized);
                     if current.art_url != last_art {
                         last_art = current.art_url.clone();
                         spawn_cover_load(&weak, &generation, current.art_url);

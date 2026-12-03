@@ -4565,11 +4565,10 @@ dependencies = [
 [[package]]
 name = "slint-layer-shell"
 version = "0.1.0"
-source = "git+https://github.com/essence-s/slint-layer-shell#072dd9782c40119dc5b94c0acf021032063b76d8"
+source = "git+https://github.com/essence-s/slint-layer-shell#c44c1424bca8e220770da5d0f58c73fce117ae12"
 dependencies = [
  "i-slint-core",
  "i-slint-renderer-skia",
- "libc",
  "log",
  "paste",
  "slint",

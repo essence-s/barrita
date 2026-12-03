@@ -1,0 +1,432 @@
+import { Theme } from "../../ui/styles/theme.slint";
+
+// Una fila de la página: el AP más fuerte de cada SSID. La ruta D-Bus no
+// viaja a la UI; el controller la resuelve al ejecutar la acción.
+export struct WifiNetwork {
+    ssid: string,
+    // 0-100: dibuja el icono de señal y el porcentaje.
+    signal: int,
+    secured: bool,
+    // Hay un perfil guardado: conectar no pide contraseña.
+    saved: bool,
+    active: bool,
+}
+
+export global WifiAdapter {
+    in-out property <bool> available: false;
+    // Radio de WiFi (WirelessEnabled de NM), no la conexión.
+    in-out property <bool> enabled: false;
+    // SSID de la red activa; "" si no hay ninguna.
+    in-out property <string> ssid: "";
+    in-out property <[WifiNetwork]> networks: [];
+    // SSID con una acción en curso ("Conectando…", "Desconectando…").
+    in-out property <string> busy: "";
+    in-out property <string> error: "";
+    // "" = sin editor; si no, el SSID al que se le pide contraseña.
+    in-out property <string> editor-ssid: "";
+    in-out property <string> password: "";
+
+    callback connect(string);
+    callback disconnect();
+    callback set-enabled(bool);
+    callback rescan();
+    callback open-editor(string);
+    callback submit-password();
+    callback cancel-editor();
+    // Volver al dashboard.
+    callback close();
+}
+
+component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <color> icon-color: Theme.on-surface;
+    callback clicked();
+
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: ta.has-hover ? Theme.surface-container-high : transparent;
+
+    Text {
+        text: root.icon;
+        font-family: Theme.icon-font-family;
+        font-size: 18px;
+        color: root.icon-color;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component NetworkRow inherits Rectangle {
+    in property <WifiNetwork> data;
+    in property <bool> busy;
+    callback activate();
+
+    height: 54px;
+    border-radius: 12px;
+    background: data.active ? Theme.surface-container-high : (ta.has-hover ? Theme.surface-container-high : transparent);
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 10px;
+        alignment: center;
+
+        Rectangle {
+            width: 36px;
+            height: 36px;
+            border-radius: 18px;
+            background: data.active ? Theme.primary : Theme.surface-container-highest;
+
+            Text {
+                // Un solo glifo según la intensidad: Material Symbols no
+                // tiene barras parciales, así que se elige el icono entero.
+                text: data.signal >= 75 ? "signal_wifi_4_bar" : (data.signal >= 50 ? "network_wifi_3_bar" : (data.signal >= 25 ? "network_wifi_2_bar" : "network_wifi_1_bar"));
+                font-family: Theme.icon-font-family;
+                font-size: 18px;
+                color: data.active ? Theme.on-primary : Theme.on-surface;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 1px;
+            alignment: center;
+
+            Text {
+                text: data.ssid;
+                font-family: Theme.font-family;
+                font-size: 13px;
+                font-weight: data.active ? 600 : 400;
+                color: Theme.on-surface;
+                overflow: elide;
+            }
+
+            Text {
+                text: data.active ? "Conectado" : (data.saved ? "Guardada" : (data.secured ? "Protegida" : "Abierta"));
+                font-family: Theme.font-family;
+                font-size: 11px;
+                color: data.active ? Theme.on-surface-soft : Theme.on-surface-variant;
+                overflow: elide;
+            }
+        }
+
+        if (data.secured) : Text {
+            text: "lock";
+            font-family: Theme.icon-font-family;
+            font-size: 14px;
+            color: Theme.on-surface-variant;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.busy ? "" : "\{data.signal}%";
+            font-family: Theme.font-family;
+            font-size: 11px;
+            color: Theme.on-surface-variant;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        clicked => {
+            if (!root.busy) {
+                root.activate();
+            }
+        }
+    }
+}
+
+export component WifiPage inherits Rectangle {
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        padding-top: 4px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            height: 36px;
+            spacing: 4px;
+            alignment: center;
+
+            IconButton {
+                icon: "arrow_back";
+                clicked => {
+                    WifiAdapter.close();
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 0px;
+                alignment: center;
+
+                Text {
+                    text: "WiFi";
+                    font-family: Theme.font-family;
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: Theme.on-surface;
+                }
+
+                Text {
+                    text: !WifiAdapter.available ? "Sin adaptador WiFi" : (!WifiAdapter.enabled ? "Desactivado" : (WifiAdapter.ssid != "" ? "Conectado a \{WifiAdapter.ssid}" : (WifiAdapter.networks.length == 0 ? "Buscando redes…" : (WifiAdapter.networks.length == 1 ? "1 red" : "\{WifiAdapter.networks.length} redes"))));
+                    font-family: Theme.font-family;
+                    font-size: 11px;
+                    color: Theme.on-surface-variant;
+                    overflow: elide;
+                }
+            }
+
+            IconButton {
+                visible: WifiAdapter.enabled;
+                icon: "refresh";
+                icon-color: Theme.on-surface-variant;
+                clicked => {
+                    WifiAdapter.rescan();
+                }
+            }
+
+            // Interruptor de la radio.
+            Rectangle {
+                width: 44px;
+                height: 24px;
+                border-radius: 12px;
+                background: WifiAdapter.enabled ? Theme.primary : Theme.surface-container-highest;
+                opacity: WifiAdapter.available ? 1.0 : 0.4;
+
+                Rectangle {
+                    width: 18px;
+                    height: 18px;
+                    y: 3px;
+                    x: WifiAdapter.enabled ? parent.width - 21px : 3px;
+                    border-radius: 9px;
+                    background: WifiAdapter.enabled ? Theme.on-primary : Theme.on-surface-variant;
+                    animate x {
+                        duration: 120ms;
+                        easing: ease-out;
+                    }
+                }
+
+                TouchArea {
+                    clicked => {
+                        if (WifiAdapter.available) {
+                            WifiAdapter.set-enabled(!WifiAdapter.enabled);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (WifiAdapter.error != "") : Rectangle {
+            height: 28px;
+            border-radius: 8px;
+            background: Theme.error-container;
+
+            Text {
+                text: WifiAdapter.error;
+                font-family: Theme.font-family;
+                font-size: 11px;
+                color: Theme.on-error-container;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // Editor de contraseña: se abre al pulsar una red protegida sin
+        // perfil guardado. El foco lo pide el controller (`grab_focus` del
+        // surface layer-shell) cuando aparece.
+        if (WifiAdapter.editor-ssid != "") : Rectangle {
+            height: 44px;
+            border-radius: 12px;
+            background: Theme.surface-container-high;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 10px;
+                spacing: 8px;
+                alignment: center;
+
+                Text {
+                    text: "lock";
+                    font-family: Theme.icon-font-family;
+                    font-size: 16px;
+                    color: Theme.on-surface-variant;
+                }
+
+                TextInput {
+                    horizontal-stretch: 1;
+                    height: 28px;
+                    text <=> WifiAdapter.password;
+                    single-line: true;
+                    input-type: password;
+                    // `has-focus` es de solo lectura: se pide con la función
+                    // al crearse el campo.
+                    init => {
+                        self.focus();
+                    }
+                    font-family: Theme.font-family;
+                    font-size: 12px;
+                    color: Theme.on-surface;
+                    selection-background-color: Theme.primary;
+                    accepted => {
+                        WifiAdapter.submit-password();
+                    }
+                }
+
+                IconButton {
+                    icon: "close";
+                    icon-color: Theme.on-surface-variant;
+                    clicked => {
+                        WifiAdapter.cancel-editor();
+                    }
+                }
+
+                Rectangle {
+                    width: 88px;
+                    height: 28px;
+                    border-radius: 14px;
+                    background: submit.has-hover ? Theme.surface-container-highest : Theme.primary;
+
+                    Text {
+                        text: "Conectar";
+                        font-family: Theme.font-family;
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: Theme.on-primary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    submit := TouchArea {
+                        clicked => {
+                            WifiAdapter.submit-password();
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!WifiAdapter.available) : VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 10px;
+
+            Text {
+                text: "wifi_off";
+                font-family: Theme.icon-font-family;
+                font-size: 40px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: "No hay adaptador WiFi";
+                font-family: Theme.font-family;
+                font-size: 12px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+        }
+
+        if (WifiAdapter.available && !WifiAdapter.enabled) : VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 10px;
+
+            Text {
+                text: "wifi_off";
+                font-family: Theme.icon-font-family;
+                font-size: 40px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: "El WiFi está desactivado";
+                font-family: Theme.font-family;
+                font-size: 12px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+
+            Rectangle {
+                width: 104px;
+                height: 32px;
+                border-radius: 16px;
+                background: enable.has-hover ? Theme.surface-container-highest : Theme.primary;
+
+                Text {
+                    text: "Activar";
+                    font-family: Theme.font-family;
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: Theme.on-primary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                enable := TouchArea {
+                    clicked => {
+                        WifiAdapter.set-enabled(true);
+                    }
+                }
+            }
+        }
+
+        if (WifiAdapter.enabled && WifiAdapter.networks.length == 0) : VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 8px;
+
+            Text {
+                text: "Buscando redes…";
+                font-family: Theme.font-family;
+                font-size: 12px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: "Si no aparece ninguna, pulsa actualizar";
+                font-family: Theme.font-family;
+                font-size: 11px;
+                color: Theme.on-surface-variant;
+                horizontal-alignment: center;
+            }
+        }
+
+        if (WifiAdapter.enabled && WifiAdapter.networks.length > 0) : Flickable {
+            vertical-stretch: 1;
+            viewport-width: self.width;
+            viewport-height: list.preferred-height;
+
+            list := VerticalLayout {
+                spacing: 2px;
+
+                for n[i] in WifiAdapter.networks : NetworkRow {
+                    data: n;
+                    busy: WifiAdapter.busy == n.ssid;
+                    activate => {
+                        if (n.active) {
+                            WifiAdapter.disconnect();
+                        } else if (n.secured && !n.saved) {
+                            WifiAdapter.open-editor(n.ssid);
+                        } else {
+                            WifiAdapter.connect(n.ssid);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

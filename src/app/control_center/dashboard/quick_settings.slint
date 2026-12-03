@@ -1,5 +1,6 @@
 import { Theme } from "../../../ui/styles/theme.slint";
 import { BluetoothAdapter } from "../../bluetooth/bluetooth.slint";
+import { WifiAdapter } from "../../wifi/wifi.slint";
 import { ControlCenterAdapter } from "../adapter.slint";
 
 export component QuickSettings {
@@ -12,18 +13,26 @@ export component QuickSettings {
             spacing: 6px;
             padding: 6px;
 
+            // Tile de WiFi: estado real de la radio y entrada a su página.
             Rectangle {
                 width: 48px;
                 height: 48px;
                 border-radius: 12px;
-                background: Theme.primary;
+                background: WifiAdapter.enabled ? Theme.primary : Theme.surface-container;
+
                 Text {
-                    text: "wifi";
+                    text: WifiAdapter.enabled ? "wifi" : "wifi_off";
                     font-family: Theme.icon-font-family;
                     font-size: 20px;
-                    color: #1a1a1a;
+                    color: WifiAdapter.enabled ? #1a1a1a : #666666;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+                }
+
+                TouchArea {
+                    clicked => {
+                        ControlCenterAdapter.open-picker("wifi");
+                    }
                 }
             }
 

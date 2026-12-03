@@ -6,9 +6,8 @@
 //! a un hilo de comandos: nunca se hace D-Bus bloqueante en un callback de la
 //! UI, y el hilo de estado no se queda esperando una orden.
 
-pub mod devices;
-
-use crate::app::bluetooth::devices::{DeviceRow, Snapshot};
+use crate::services::bluetooth::{self, DeviceRow, Snapshot};
+use crate::services::publisher::Publisher;
 use dbus::blocking::Connection;
 use dbus::blocking::stdintf::org_freedesktop_dbus::Properties;
 use slint::ComponentHandle;
@@ -16,7 +15,6 @@ use slint::Model;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -110,11 +108,13 @@ impl BluetoothController {
             });
         }
 
-        let bar = window.as_weak();
-        let ctrl_weak = ctrl.clone();
-        let pending = Arc::new(AtomicBool::new(false));
+        let publisher = {
+            let bar = window.as_weak();
+            let ctrl = ctrl.clone();
+            Publisher::new(move |snapshot: Snapshot| apply(&bar, &ctrl, &snapshot))
+        };
         let state_path = adapter_path.clone();
-        thread::spawn(move || state_loop(bar, ctrl_weak, pending, state_path));
+        thread::spawn(move || state_loop(publisher, state_path));
 
         thread::spawn(move || action_loop(rx, ctrl, adapter_path));
 
@@ -122,12 +122,7 @@ impl BluetoothController {
     }
 }
 
-fn state_loop(
-    bar: slint::Weak<crate::StatusBarWindow>,
-    ctrl: slint::Weak<crate::ControlCenter>,
-    pending: Arc<AtomicBool>,
-    adapter_path: Arc<Mutex<Option<String>>>,
-) {
+fn state_loop(publisher: Publisher<Snapshot>, adapter_path: Arc<Mutex<Option<String>>>) {
     loop {
         let conn = match Connection::new_system() {
             Ok(c) => c,
@@ -159,7 +154,7 @@ fn state_loop(
             continue;
         }
 
-        let mut last = devices::read(&conn);
+        let mut last = bluetooth::read(&conn);
         remember(&last, &adapter_path);
         log::info!(
             "[bluetooth] initial — available={} powered={} connected={} devices={}",
@@ -168,7 +163,7 @@ fn state_loop(
             last.state.connected,
             last.devices.len()
         );
-        push(&bar, &ctrl, &pending, &last);
+        publisher.publish(last.clone());
 
         let mut last_read = Instant::now();
         loop {
@@ -195,12 +190,12 @@ fn state_loop(
             }
             last_read = Instant::now();
 
-            let current = devices::read(&conn);
+            let current = bluetooth::read(&conn);
             if current != last {
                 log_transitions(&last, &current);
                 remember(&current, &adapter_path);
                 last = current;
-                push(&bar, &ctrl, &pending, &last);
+                publisher.publish(last.clone());
             }
         }
 
@@ -248,25 +243,6 @@ fn log_transitions(last: &Snapshot, current: &Snapshot) {
     if current.devices.len() != last.devices.len() {
         log::info!("[bluetooth] {} devices", current.devices.len());
     }
-}
-
-fn push(
-    bar: &slint::Weak<crate::StatusBarWindow>,
-    ctrl: &slint::Weak<crate::ControlCenter>,
-    pending: &Arc<AtomicBool>,
-    snapshot: &Snapshot,
-) {
-    if pending.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    let bar = bar.clone();
-    let ctrl = ctrl.clone();
-    let pending = pending.clone();
-    let snapshot = snapshot.clone();
-    let _ = slint::invoke_from_event_loop(move || {
-        apply(&bar, &ctrl, &snapshot);
-        pending.store(false, Ordering::Release);
-    });
 }
 
 fn apply(
@@ -380,8 +356,8 @@ fn action_loop(
 
         match action {
             Action::SetPower(on) => {
-                let proxy = c.with_proxy(devices::BLUEZ_SERVICE, adapter.as_str(), devices::DBUS_TIMEOUT);
-                if let Err(e) = proxy.set(devices::ADAPTER_IFACE, "Powered", on) {
+                let proxy = c.with_proxy(bluetooth::BLUEZ_SERVICE, adapter.as_str(), bluetooth::DBUS_TIMEOUT);
+                if let Err(e) = proxy.set(bluetooth::ADAPTER_IFACE, "Powered", on) {
                     log::warn!("[bluetooth] set Powered={on}: {e}");
                     set_error(&ctrl, "No se pudo cambiar el estado");
                 }
@@ -390,7 +366,7 @@ fn action_loop(
                 // El snapshot puede ir un paso por detrás del click: pedir
                 // StopDiscovery sin descubrimiento activo da error, se ignora.
                 let proxy =
-                    c.with_proxy(devices::BLUEZ_SERVICE, adapter.as_str(), devices::DBUS_TIMEOUT);
+                    c.with_proxy(bluetooth::BLUEZ_SERVICE, adapter.as_str(), bluetooth::DBUS_TIMEOUT);
                 if on {
                     let mut filter: HashMap<String, dbus::arg::Variant<Box<dyn dbus::arg::RefArg>>> =
                         HashMap::new();
@@ -404,12 +380,12 @@ fn action_loop(
                         dbus::arg::Variant(Box::new(false) as Box<dyn dbus::arg::RefArg>),
                     );
                     let _: Result<(), dbus::Error> = proxy.method_call(
-                        devices::ADAPTER_IFACE,
+                        bluetooth::ADAPTER_IFACE,
                         "SetDiscoveryFilter",
                         (filter,),
                     );
                     let res: Result<(), dbus::Error> = proxy.method_call(
-                        devices::ADAPTER_IFACE,
+                        bluetooth::ADAPTER_IFACE,
                         "StartDiscovery",
                         (),
                     );
@@ -418,7 +394,7 @@ fn action_loop(
                     }
                 } else {
                     let _: Result<(), dbus::Error> = proxy.method_call(
-                        devices::ADAPTER_IFACE,
+                        bluetooth::ADAPTER_IFACE,
                         "StopDiscovery",
                         (),
                     );
@@ -426,9 +402,9 @@ fn action_loop(
             }
             Action::Connect(path) => {
                 set_busy(&ctrl, &path);
-                let proxy = c.with_proxy(devices::BLUEZ_SERVICE, path.as_str(), CONNECT_TIMEOUT);
+                let proxy = c.with_proxy(bluetooth::BLUEZ_SERVICE, path.as_str(), CONNECT_TIMEOUT);
                 let res: Result<(), dbus::Error> =
-                    proxy.method_call(devices::DEVICE_IFACE, "Connect", ());
+                    proxy.method_call(bluetooth::DEVICE_IFACE, "Connect", ());
                 set_busy(&ctrl, "");
                 if let Err(e) = res {
                     log::warn!("[bluetooth] connect {path}: {e}");
@@ -437,9 +413,9 @@ fn action_loop(
             }
             Action::Disconnect(path) => {
                 set_busy(&ctrl, &path);
-                let proxy = c.with_proxy(devices::BLUEZ_SERVICE, path.as_str(), devices::DBUS_TIMEOUT);
+                let proxy = c.with_proxy(bluetooth::BLUEZ_SERVICE, path.as_str(), bluetooth::DBUS_TIMEOUT);
                 let res: Result<(), dbus::Error> =
-                    proxy.method_call(devices::DEVICE_IFACE, "Disconnect", ());
+                    proxy.method_call(bluetooth::DEVICE_IFACE, "Disconnect", ());
                 set_busy(&ctrl, "");
                 if let Err(e) = res {
                     log::warn!("[bluetooth] disconnect {path}: {e}");

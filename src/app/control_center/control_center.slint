@@ -1,6 +1,7 @@
 import { Theme } from "../../ui/styles/theme.slint";
 import { Dashboard } from "dashboard/dashboard.slint";
 import { BluetoothPage } from "../bluetooth/devices.slint";
+import { WifiPage } from "../wifi/wifi.slint";
 import { ControlCenterAdapter } from "adapter.slint";
 
 export component ControlCenter inherits Window {
@@ -98,6 +99,10 @@ export component ControlCenter inherits Window {
                             }
 
                             if (ControlCenterAdapter.picker == "bluetooth") : BluetoothPage {
+                                height: parent.height - 30px;
+                            }
+
+                            if (ControlCenterAdapter.picker == "wifi") : WifiPage {
                                 height: parent.height - 30px;
                             }
                         }

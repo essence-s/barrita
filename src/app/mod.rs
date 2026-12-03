@@ -12,3 +12,4 @@ pub mod media;
 pub mod notification;
 pub mod osd;
 pub mod tray;
+pub mod wifi;

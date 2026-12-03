@@ -1,10 +1,9 @@
 pub mod types;
 
+use crate::services::publisher::Publisher;
 use dbus::blocking::Connection;
 use dbus::blocking::stdintf::org_freedesktop_dbus::Properties;
 use slint::ComponentHandle;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -60,16 +59,6 @@ fn read_battery(conn: &Connection, ac_path: Option<&str>) -> Option<BatteryStatu
     })
 }
 
-fn push_to_ui(window: &slint::Weak<crate::StatusBarWindow>, info: &BatteryStatusInfo) {
-    if let Some(window) = window.upgrade() {
-        let adapter = window.global::<crate::BatteryAdapter>();
-        adapter.set_current_percentage(info.percentage.clone().into());
-        adapter.set_level(info.level);
-        adapter.set_charging(info.charging);
-        adapter.set_low(info.low);
-    }
-}
-
 fn notify_low_battery(level: i32) {
     crate::app::notification::push(
         "Batería baja",
@@ -85,8 +74,16 @@ pub struct BatteryController;
 
 impl BatteryController {
     pub fn connect(window: &crate::StatusBarWindow) {
-        let pending = Arc::new(AtomicBool::new(false));
         let weak = window.as_weak();
+        let publisher = Publisher::new(move |info: BatteryStatusInfo| {
+            if let Some(window) = weak.upgrade() {
+                let adapter = window.global::<crate::BatteryAdapter>();
+                adapter.set_current_percentage(info.percentage.into());
+                adapter.set_level(info.level);
+                adapter.set_charging(info.charging);
+                adapter.set_low(info.low);
+            }
+        });
 
         thread::spawn(move || {
             let conn = match Connection::new_system() {
@@ -128,11 +125,7 @@ impl BatteryController {
             };
             let mut notified_low = last.low;
 
-            let w = weak.clone();
-            let info = last.clone();
-            let _ = slint::invoke_from_event_loop(move || {
-                push_to_ui(&w, &info);
-            });
+            publisher.publish(last.clone());
 
             if last.low {
                 log::info!("[battery] low battery at startup — {}%", last.level);
@@ -186,15 +179,7 @@ impl BatteryController {
                                 notified_low = false;
                             }
 
-                            let w = weak.clone();
-                            let p = pending.clone();
-                            if !p.swap(true, Ordering::AcqRel) {
-                                let info = last.clone();
-                                let _ = slint::invoke_from_event_loop(move || {
-                                    push_to_ui(&w, &info);
-                                    p.store(false, Ordering::Release);
-                                });
-                            }
+                            publisher.publish(last.clone());
                         }
                     }
                 }

@@ -3,6 +3,7 @@ slint::include_modules!();
 mod app;
 mod config;
 mod hypr;
+mod services;
 mod shell;
 mod ui;
 

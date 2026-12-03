@@ -1,4 +1,5 @@
 use crate::app::bluetooth::BluetoothHandle;
+use crate::app::wifi::WifiHandle;
 use slint::ComponentHandle;
 use slint_layer_shell::wayland_adapter::WinHandle;
 use std::cell::{Cell, RefCell};
@@ -48,6 +49,7 @@ struct Panel {
     handler: WinHandle,
     weak: slint::Weak<crate::ControlCenter>,
     bluetooth: BluetoothHandle,
+    wifi: WifiHandle,
 }
 
 impl Panel {
@@ -70,10 +72,13 @@ impl Panel {
         }
     }
 
-    /// Cerrar la página vuelve al dashboard y, si era la de Bluetooth, corta
-    /// el descubrimiento (gasta batería y no termina solo).
+    /// Cerrar la página vuelve al dashboard y corta lo que no debe quedar
+    /// vivo: el descubrimiento de Bluetooth (gasta batería y no termina solo)
+    /// y el editor de contraseña de WiFi (texto en claro + teclado capturado).
     fn reset_picker(&self) {
         self.bluetooth.set_scan(false);
+        self.wifi.cancel_editor();
+        self.handler.remove_focus();
         self.set_picker("");
     }
 
@@ -151,6 +156,7 @@ impl ControlCenterController {
         ctrl_weak: slint::Weak<crate::ControlCenter>,
         ctrl_handler: WinHandle,
         bluetooth: BluetoothHandle,
+        wifi: WifiHandle,
     ) {
         let adapter = window.global::<crate::ControlCenterAdapter>();
         let media = window.global::<crate::MediaAdapter>();
@@ -161,6 +167,7 @@ impl ControlCenterController {
             handler: ctrl_handler,
             weak: ctrl_weak.clone(),
             bluetooth,
+            wifi,
         });
 
         // Click: sigue funcionando como toggle además del hover.
@@ -191,8 +198,12 @@ impl ControlCenterController {
             let panel = p.clone();
             adapter.on_open_picker(move |name: slint::SharedString| {
                 panel.set_picker(name.as_str());
-                if name.as_str() == "bluetooth" {
-                    panel.bluetooth.set_scan(true);
+                match name.as_str() {
+                    "bluetooth" => panel.bluetooth.set_scan(true),
+                    // La lista de redes viene de la caché de NM: se pide un
+                    // escaneo fresco al entrar.
+                    "wifi" => panel.wifi.page_opened(),
+                    _ => {}
                 }
             });
 

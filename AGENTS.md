@@ -65,10 +65,12 @@ En Rust: dwell de 120ms antes de abrir (no se abre al pasar de camino), gracia d
 El tile de Bluetooth de Quick Settings abre `BluetoothPage`, que sustituye al
 `Dashboard` dentro del mismo surface (no otra layer surface).
 
-- **Un solo hilo lee BlueZ** (`src/app/bluetooth/`): una conexión, un
-  `GetManagedObjects` → `Snapshot { state, devices }`, y se empuja a las **dos**
-  ventanas. `BluetoothAdapter` es por-window: la página lee la instancia del
-  panel; si solo se actualiza la de la barra, la página no ve `powered`.
+- **Un solo hilo lee BlueZ** (`src/services/bluetooth.rs` como lector,
+  `src/app/bluetooth/` como controller): una conexión, un `GetManagedObjects`
+  → `Snapshot { state, devices }`, que se publica en las **dos** ventanas con
+  `Publisher::publish` (un solo aviso en vuelo, siempre el último snapshot).
+  `BluetoothAdapter` es por-window: la página lee la instancia del panel; si
+  solo se actualiza la de la barra, la página no ve `powered`.
 - **Los callbacks los dispara el panel** (`open-picker`, `close-picker`) y por
   eso se registran en la instancia del `ControlCenter`, no en la barra.
 - **Las acciones van por `mpsc` a un hilo de comandos**: `Connect` puede tardar
@@ -82,6 +84,66 @@ El tile de Bluetooth de Quick Settings abre `BluetoothPage`, que sustituye al
   bucle. Solo se usa como pista de presencia (sin anuncio y sin emparejar, el
   dispositivo no está disponible). El modelo se actualiza por diff de filas
   para no perder el scroll.
+
+## Servicios (`src/services/`) — lectores agnósticos de Slint
+
+`app/<widget>/` es la unidad de Slint; lo que lee el sistema vive en
+`services/` y no sabe dibujar. Regla de dependencias:
+
+- `app/<widget>/` **puede** importar `services::*`.
+- `services/*` **no** toca `crate::app::*` ni `slint`: devuelve datos, y el
+  controller del widget decide qué global escribe.
+
+No vale envolver un service en otro: `services/wifi.rs` reusa constantes de
+`services/network.rs` (mismas rutas de NetworkManager), nada más.
+
+**`services/publisher.rs`** es el pegamento común para los hilos de estado:
+
+```rust
+let publisher = Publisher::new(move |info: NetworkInfo| { /* globals aquí */ });
+publisher.publish(info);       // desde el hilo D-Bus
+```
+
+- Deja **un solo** `invoke_from_event_loop` en vuelo por fuente: mientras hay
+  uno encolado, los avisos nuevos solo reemplazan el estado pendiente. Los
+  hilos leen más rápido de lo que la UI dibuja (beacons, reescaneos) y encolar
+  todos los estados llenaba el event loop de repaints que nadie ve.
+- `apply` corre en el hilo de UI (ahí viven `Weak::upgrade` y los globals). El
+  closure solo necesita `Send`; el `Mutex` interno lo hace `Sync`.
+- Adoptado por network, battery, media, bluetooth y wifi. Los que necesitan
+  diff de filas (bluetooth/wifi) lo hacen **dentro** del `apply`, contra el
+  `VecModel` vivo, para no perder el scroll.
+
+## WiFi (página del control center)
+
+`WifiPage` se abre desde el tile de Quick Settings (`open-picker("wifi")`) y
+sustituye al `Dashboard` en el mismo surface. Lector y acciones en
+`src/services/wifi.rs`; hilo de estado, comandos y editor en `src/app/wifi/`.
+
+- **La caché de APs de NM puede traer solo la red activa.** `nmcli` parece ver
+  15 redes porque fuerza un escaneo; `AccessPoints` devolvía una. Al abrir la
+  página se pide `RequestScan` (`WifiHandle::page_opened`), si no la lista sale
+  casi vacía. El escaneo puede fallar con "immediately following previous
+  scan": se ignora (es `debug`).
+- **`Ssids` (plural) desde NM 1.14**, `Ssid` de fallback; se agrupa por SSID y
+  gana el AP más fuerte (el activo manda). Los SSID ocultos (bytes vacíos) no
+  se listan.
+- **Conectar es asíncrono.** `AddAndActivateConnection`/`ActivateConnection`
+  responden antes de asociar; la contraseña incorrecta aparece después como
+  `ActiveConnection.State = 4`. Por eso el hilo de comandos espera el estado
+  (hasta ~15s) y solo entonces reporta OK o error. Con perfil guardado se usa
+  `ActivateConnection` (NM ya tiene la clave) y no se pide contraseña.
+- **La intensidad se cuantiza a 5%** en el lector: los beacons la mueven cada
+  pocos segundos y sin eso la lista se repinta sola (y el log se llena).
+- **El editor de contraseña necesita foco de teclado.** Una layer surface
+  arranca con `KeyboardInteractivity::None` y no recibe ni una tecla: el
+  controller llama `WinHandle::grab_focus()` al abrirlo y `remove_focus()` al
+  enviar/cancelar o al volver al dashboard (`Panel::reset_picker`). En Slint,
+  `has-focus` es **de solo lectura**: se pide con
+  `init => { self.focus(); }` en el `TextInput`.
+- **Barra de estado y página miden cosas distintas.** El widget de red de la
+  barra sigue `services::network` (internet real, `State == 70`); `WifiAdapter`
+  es la radio (`WirelessEnabled`) y solo existe en el panel.
 
 ## Barra Material 3 (placa + cápsulas)
 
@@ -134,7 +196,7 @@ Reglas:
 - El componente **no tiene** `callback` propio — usa el global directo
 - El componente **no recibe** `in property` de state — lee del global
 - `TouchArea` hermanos solapados = hover exclusivo (gana el superior). Para enter/leave fiables: un solo `TouchArea` sin solapes (`src/app/dock/`).
-- D-Bus por eventos, no polling: `iter(-1)` bloqueante + filtrar señal (`should_refresh`) + diff de estado + un solo `invoke_from_event_loop` solo si cambió (`src/app/media/`, `src/app/battery/`).
+- D-Bus por eventos, no polling: `iter(-1)`/`read_write` bloqueante + filtrar señal (`should_refresh`) + diff de estado + `Publisher::publish` (`src/services/publisher.rs`), que deja un solo `invoke_from_event_loop` en vuelo y siempre con el último estado.
 - `slint::Image` no es `Send`: cruzar píxeles crudos (`Vec<u8>` + dims) al event-loop y construir la imagen dentro (`src/ui/image.rs:rgba_to_slint_image`, como el tray).
 
 ### 2. Controller (`mod.rs`) — Lógica Rust
@@ -216,6 +278,7 @@ slint::include_modules!();
 mod app;
 mod config;
 mod hypr;
+mod services;
 mod shell;
 mod ui;
 
@@ -242,6 +305,11 @@ barrita/
 │   ├── shell.rs            # confs de surface, `shell!`, input regions, Ios
 │   ├── config.rs
 │   ├── hypr.rs              # IPC Hyprland propio (hyprctl -j + socket2)
+│   ├── services/            # lectores del sistema, sin Slint
+│   │   ├── publisher.rs     # un aviso a la UI por fuente, último estado
+│   │   ├── network.rs       # NetworkManager: estado de la barra
+│   │   ├── wifi.rs          # NetworkManager: página WiFi (APs, perfiles)
+│   │   └── bluetooth.rs     # BlueZ: adaptador + dispositivos
 │   ├── ui/
 │   │   ├── app.slint
 │   │   ├── bar.slint
@@ -255,7 +323,8 @@ barrita/
 │       ├── media/
 │       ├── battery/
 │       ├── network/
-│       ├── bluetooth/
+│       ├── wifi/            # página WiFi del control center
+│       ├── bluetooth/       # icono + página de dispositivos (lector en services/)
 │       ├── colorize/
 │       ├── article/
 │       ├── logo/
