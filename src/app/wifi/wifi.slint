@@ -76,7 +76,11 @@ component NetworkRow inherits Rectangle {
         padding-left: 10px;
         padding-right: 12px;
         spacing: 10px;
-        alignment: center;
+        // Sin `alignment: center`: ese valor hace que los hijos usen su ancho
+        // preferido y el grupo se centre en la fila (nombres cortos quedaban
+        // desplazados). Con el stretch por defecto la columna de texto ocupa
+        // el espacio libre y queda a la izquierda del icono.
+        cross-axis-alignment: center;
 
         Rectangle {
             width: 36px;
