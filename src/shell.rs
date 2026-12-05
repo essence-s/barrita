@@ -7,8 +7,8 @@
 
 use crate::config::Config;
 use crate::{
-    ControlCenter, Dock, DockHotspot, NotificationPopup, OsdPopup, StatusBarWindow, TrayBackdrop,
-    TrayPopup,
+    ControlCenter, ControlCenterBackdrop, Dock, DockHotspot, NotificationPopup, OsdPopup,
+    StatusBarWindow, TrayBackdrop, TrayPopup,
 };
 use slint::ComponentHandle;
 use slint_layer_shell::layer_properties::{LayerAnchor, LayerType, WindowConf};
@@ -19,6 +19,7 @@ slint_layer_shell::shell! {
     pub struct Shell {
         bar: StatusBarWindow = "barrita" => bar_conf(),
         panel: ControlCenter = "control-center" => panel_conf(),
+        cc_backdrop: ControlCenterBackdrop = "control-center-backdrop" => cc_backdrop_conf(),
         tray: TrayPopup = "tray-popup" => tray_conf(),
         backdrop: TrayBackdrop = "tray-backdrop" => backdrop_conf(),
         notif: NotificationPopup = "notification-popup" => notif_conf(),
@@ -26,7 +27,7 @@ slint_layer_shell::shell! {
         dock: Dock = "dock" => dock_conf(),
         hotspot: DockHotspot = "dock-hotspot" => hotspot_conf(),
     }
-    hidden: [panel, tray, backdrop, notif, osd]
+    hidden: [panel, tray, backdrop, cc_backdrop, notif, osd]
 }
 
 impl Shell {
@@ -53,17 +54,56 @@ fn bar_conf() -> WindowConf {
         .unwrap()
 }
 
+// Tamaño fijo de la surface del panel (el del dashboard). Las páginas de
+// dispositivos se achican animando la placa *dentro* de la surface y
+// recortando la input region (ControlCenterController): redimensionar la
+// surface con `WinHandle::set_size` desmapea el buffer, el puntero pierde el
+// hover y el panel se cerraba solo al abrir WiFi/Bluetooth.
+pub const PANEL_WIDTH: u32 = 800;
+pub const PANEL_HEIGHT: u32 = 450;
+
 // Margen superior = alto de la barra (34): con margins(0,...) el surface
 // arranca en y=0, tapa la barra y su TouchArea se come el input de los
 // widgets (el de media incluido) aunque el panel esté cerrado.
+//
+// Anclado también a la izquierda en el borde del dashboard: la placa crece y
+// se achica desde ese borde, así el puntero que está sobre el tile sigue
+// dentro cuando la página es más angosta.
+pub const PANEL_LEFT: i32 = (1366 - PANEL_WIDTH as i32) / 2;
+// Distancia al borde superior: el alto de la barra. El backdrop recorta la
+// placa en estas coordenadas de pantalla.
+pub const PANEL_TOP: i32 = 34;
+
 fn panel_conf() -> WindowConf {
     WindowConf::builder()
-        .width(800_u32)
-        .height(450_u32)
-        .anchor_1(LayerAnchor::TOP)
-        .margins(34, 0, 0, 0)
+        .width(PANEL_WIDTH)
+        .height(PANEL_HEIGHT)
+        .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT)
+        .margins(PANEL_TOP, 0, 0, PANEL_LEFT)
         .exclusive_zone(-1)
-        .layer_type(LayerType::Top)
+        // Capa Overlay, igual que su backdrop. El backdrop queda por encima
+        // del panel, así que éste se alcanza por el hueco que el backdrop le
+        // recorta en la input region (ver `apply_input_region`).
+        .layer_type(LayerType::Overlay)
+        .build()
+        .unwrap()
+}
+
+// Backdrop del control center con una página abierta (WiFi o Bluetooth):
+// cubre **toda** la pantalla, barra incluida, y solo existe mientras la
+// página está abierta. Capa Overlay para quedar por encima de la barra (que
+// va en Top): si no, sus clicks no cierran el panel. Como también queda por
+// encima del panel, `ControlCenterController::apply_input_region` le recorta
+// en la input region el rectángulo de la placa para que los clicks del panel
+// la atraviesen.
+fn cc_backdrop_conf() -> WindowConf {
+    WindowConf::builder()
+        .width(1366_u32)
+        .height(800_u32)
+        .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
+        .margins(0, 0, 0, 0)
+        .exclusive_zone(-1)
+        .layer_type(LayerType::Overlay)
         .build()
         .unwrap()
 }
@@ -184,6 +224,7 @@ pub struct Ios<'a> {
     pub hotspot: &'a DockHotspot,
     pub hotspot_handle: WinHandle,
     pub panel: Surface<ControlCenter>,
+    pub cc_backdrop: Surface<ControlCenterBackdrop>,
     pub tray: Surface<TrayPopup>,
     pub backdrop: Surface<TrayBackdrop>,
     pub notif: Surface<NotificationPopup>,
@@ -202,6 +243,7 @@ impl<'a> Ios<'a> {
             hotspot: &shell.hotspot,
             hotspot_handle: shell.hotspot.get_handler(),
             panel: Surface::new(&shell.panel, shell.panel.get_handler()),
+            cc_backdrop: Surface::new(&shell.cc_backdrop, shell.cc_backdrop.get_handler()),
             tray: Surface::new(&shell.tray, shell.tray.get_handler()),
             backdrop: Surface::new(&shell.backdrop, shell.backdrop.get_handler()),
             notif: Surface::new(&shell.notif, shell.notif.get_handler()),

@@ -8,4 +8,10 @@ export global ControlCenterAdapter {
     callback panel-hover(bool);
     callback open-picker(string);
     callback close-picker();
+    // Click en el aire que deja la placa dentro del surface (ver
+    // control_center.slint): mismo cierre que un click fuera.
+    callback dismiss();
+    // Cambió el tamaño objetivo de la placa (página abierta o sus datos):
+    // Rust recorta la input region a esa medida, la surface no se toca.
+    callback request-resize();
 }

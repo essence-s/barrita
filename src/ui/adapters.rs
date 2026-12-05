@@ -37,6 +37,8 @@ pub fn connect_all(ios: &Ios) {
         ios.bar,
         ios.panel.ui.clone(),
         ios.panel.handle.clone(),
+        ios.cc_backdrop.handle.clone(),
+        ios.cc_backdrop.ui.clone(),
         bluetooth,
         wifi,
     );

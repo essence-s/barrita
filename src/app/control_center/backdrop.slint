@@ -1,0 +1,31 @@
+// Backdrop del control center mientras hay una página abierta (WiFi o
+// Bluetooth): cubre toda la pantalla (barra incluida) y solo escucha el click
+// de fuera para cerrar el panel.
+//
+// Alfa mínimo en vez de 0: con alfa 0 Hyprland se salta la superficie y no
+// llega el click (misma razón que el backdrop del tray).
+//
+// Va en la capa Overlay (por encima de la barra, que va en Top) y también por
+// encima del panel: Rust le recorta la placa en la input region para que los
+// clicks sobre el panel la atraviesen (ver `apply_input_region`).
+//
+// Se declara más alta que la pantalla a propósito: lo que sobra queda
+// recortado por el compositor y así cubre cualquier alto de monitor.
+export global ControlCenterBackdropAdapter {
+    callback clicked;
+}
+
+export component ControlCenterBackdrop inherits Window {
+    no-frame: true;
+    background: transparent;
+    width: 1366px;
+    height: 800px;
+
+    Rectangle {
+        background: #00000001;
+
+        TouchArea {
+            clicked => { ControlCenterBackdropAdapter.clicked(); }
+        }
+    }
+}

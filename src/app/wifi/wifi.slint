@@ -25,6 +25,11 @@ export global WifiAdapter {
     // "" = sin editor; si no, el SSID al que se le pide contraseña.
     in-out property <string> editor-ssid: "";
     in-out property <string> password: "";
+    // Tamaño que necesita la página. Vive en el global porque un id dentro de
+    // un `if` no se puede leer desde el root del panel, y el panel
+    // redimensiona su layer surface a esto (Rust con `WinHandle::set_size`).
+    in-out property <length> page-width: 320px;
+    in-out property <length> page-height: 200px;
 
     callback connect(string);
     callback disconnect();
@@ -152,12 +157,43 @@ component NetworkRow inherits Rectangle {
 export component WifiPage inherits Rectangle {
     background: transparent;
 
+    // Tamaño que necesita la página. El panel no mide siempre 800x450: el
+    // control center redimensiona su layer surface a esto (las métricas de
+    // texto solo se pueden calcular aquí, no en Rust).
+    // Ancho: lo que mide la barra de título (el subtítulo lleva el SSID).
+    // Alto: barra de título + avisos + filas, con tope para que la lista
+    // scrollee en vez de salirse de la pantalla.
+    out property <length> needed-width: clamp(32px + header.preferred-width, 320px, 560px);
+    out property <length> needed-height: clamp(
+        4px + 36px + 16px
+            + (WifiAdapter.error != "" ? 38px : 0px)
+            + (WifiAdapter.editor-ssid != "" ? 54px : 0px)
+            + (WifiAdapter.enabled && WifiAdapter.networks.length > 0 ? 10px + WifiAdapter.networks.length * 56px - 2px : 0px),
+        200px,
+        420px);
+
+    // El panel lee `page-width`/`page-height` del global (accesible) y se
+    // redimensiona. `init` cubre la apertura de la página; `changed`, el
+    // escaneo que rellena la lista con el panel ya abierto.
+    init => {
+        WifiAdapter.page-width = needed-width;
+        WifiAdapter.page-height = needed-height;
+    }
+
+    changed needed-width => {
+        WifiAdapter.page-width = needed-width;
+    }
+
+    changed needed-height => {
+        WifiAdapter.page-height = needed-height;
+    }
+
     VerticalLayout {
         padding: 16px;
         padding-top: 4px;
         spacing: 10px;
 
-        HorizontalLayout {
+        header := HorizontalLayout {
             height: 36px;
             spacing: 4px;
             alignment: center;

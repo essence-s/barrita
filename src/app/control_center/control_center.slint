@@ -1,24 +1,82 @@
 import { Theme } from "../../ui/styles/theme.slint";
 import { Dashboard } from "dashboard/dashboard.slint";
-import { BluetoothPage } from "../bluetooth/devices.slint";
-import { WifiPage } from "../wifi/wifi.slint";
+import { BluetoothPage, BluetoothDevicesAdapter } from "../bluetooth/devices.slint";
+import { WifiPage, WifiAdapter } from "../wifi/wifi.slint";
 import { ControlCenterAdapter } from "adapter.slint";
 
 export component ControlCenter inherits Window {
     no-frame: true;
+    // La surface mide siempre 800x450: redimensionarla desmapea el buffer, el
+    // puntero pierde el hover y el panel se cerraba solo al abrir una página.
+    // Lo que cambia es la placa visible, que se anima al tamaño objetivo;
+    // Rust recorta la input region a esa medida para que el sobrante
+    // transparente no se coma los clicks.
     width: 800px;
     height: 450px;
     background: transparent;
+
+    // Tamaño objetivo: dashboard 800x450; las páginas de dispositivos, solo lo
+    // que mide su contenido.
+    out property <length> target-width: ControlCenterAdapter.picker == "" ? 800px : 30px + (ControlCenterAdapter.picker == "wifi" ? WifiAdapter.page-width : BluetoothDevicesAdapter.page-width);
+    out property <length> target-height: ControlCenterAdapter.picker == "" ? 450px : 30px + (ControlCenterAdapter.picker == "wifi" ? WifiAdapter.page-height : BluetoothDevicesAdapter.page-height);
+
+    // Tamaño dibujado: se anima hacia el objetivo.
+    out property <length> plate-width: target-width;
+    out property <length> plate-height: target-height;
+
+    // La placa va centrada en el surface. Rust usa esta misma cuenta para
+    // recortar la input region y el hueco del backdrop, si no los clicks
+    // caen desplazados media placa.
+    out property <length> plate-x: (800px - plate-width) / 2;
+
+    animate plate-width {
+        duration: 160ms;
+        easing: ease-out;
+    }
+
+    animate plate-height {
+        duration: 160ms;
+        easing: ease-out;
+    }
+
+    changed target-width => {
+        ControlCenterAdapter.request-resize();
+    }
+
+    changed target-height => {
+        ControlCenterAdapter.request-resize();
+    }
 
     TouchArea {
         changed has-hover => {
             ControlCenterAdapter.panel-hover(self.has-hover);
         }
 
+        // La surface mide siempre 800x450 y la página es más chica: un click
+        // en ese aire cierra igual que el backdrop. Hace falta además del
+        // backdrop porque hasta que la input region se recorta (180ms) el
+        // panel recibe él mismo esos clicks, y porque la placa tiene las
+        // esquinas de abajo redondeadas: ese triángulo transparente también
+        // cuenta como afuera.
+        clicked => {
+            if (self.mouse-x < root.plate-x || self.mouse-x >= root.plate-x + plate-width || self.mouse-y >= plate-height) {
+                ControlCenterAdapter.dismiss();
+            } else if (self.mouse-y > plate-height - 15px) {
+                if ((self.mouse-x - root.plate-x) < 15px && self.mouse-y - (self.mouse-x - root.plate-x) > plate-height - 15px) {
+                    ControlCenterAdapter.dismiss();
+                } else if ((self.mouse-x - root.plate-x) > plate-width - 15px && (self.mouse-x - root.plate-x) + self.mouse-y > plate-width + plate-height - 15px) {
+                    ControlCenterAdapter.dismiss();
+                }
+            }
+        }
+
         Rectangle {
             clip: true;
 
             content := Rectangle {
+                x: root.plate-x;
+                width: plate-width;
+                height: plate-height;
                 // Reveal por estado, no por hover: al abrir el puntero esta
                 // sobre la barra, asi que has-hover nunca se activaba y el
                 // panel quedaba fuera del surface (invisible para siempre).
