@@ -72,6 +72,11 @@ export component OsdPopup inherits Window {
 
                 HorizontalLayout {
                     spacing: 8px;
+                    // Afinado óptico: el texto sube 2px respecto del track. Va en el
+                    // padding (no en `y`) porque el layout estira el alto de los Text;
+                    // el +2 abajo mantiene el alto de la fila y el track en su sitio.
+                    padding-top: -2px;
+                    padding-bottom: 2px;
 
                     // Fijo 64px ("Micrófono"): la fila siempre mide 64+8+38.
                     Text {
@@ -83,7 +88,6 @@ export component OsdPopup inherits Window {
                         overflow: elide;
                         color: Theme.on-surface-variant;
                         vertical-alignment: top;
-                        y: -2px;
                     }
 
                     // Fijo 38px a la derecha: el dígito de unidades no se mueve.
@@ -96,7 +100,6 @@ export component OsdPopup inherits Window {
                         horizontal-alignment: right;
                         color: Theme.on-surface;
                         vertical-alignment: top;
-                        y: -2px;
                     }
                 }
 
