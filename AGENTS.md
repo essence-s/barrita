@@ -3,16 +3,18 @@
 ## Integración Wayland (`slint-layer-shell`)
 
 Crate externo que maneja la conexión Wayland, layer surfaces y el event loop.
-Se usa como dependencia git:
+Se usa como dependencia **path** mientras el repo no tenga publicado el soporte
+de Slint 1.19 (sus internals de Skia van pinneados a la versión exacta):
 
 ```toml
-slint-layer-shell = { git = "https://github.com/essence-s/slint-layer-shell" }
+slint-layer-shell = { path = "../slint-layer-shell" }
+# slint-layer-shell = { git = "https://github.com/essence-s/slint-layer-shell" }
 ```
 
 ### Dependencias clave
 
-- `slint = "1.17"` con renderer-skia
-- `slint-layer-shell` (git) — Wayland layer-shell, compositor, seat, event loop. Despacha `PointerExited` al salir el puntero (resetea `has-hover`).
+- `slint = "1.19"` con renderer-skia (MSRV Rust 1.95)
+- `slint-layer-shell` (path) — Wayland layer-shell, compositor, seat, event loop. Despacha `PointerExited` al salir el puntero (resetea `has-hover`).
 - `mpris = "2.1"` — MPRIS media player D-Bus
 - `dbus = "0.9"` — D-Bus (battery/UPower, media)
 - `src/hypr.rs` — cliente IPC propio (`hyprctl -j` + `socket2`) para dock y
