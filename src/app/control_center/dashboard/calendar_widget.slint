@@ -1,5 +1,20 @@
 import { Theme } from "../../../ui/styles/theme.slint";
 
+// Celda de la rejilla. `muted` marca los días de los meses vecinos que
+// rellenan las semanas: se ven, pero tenues, para no confundirlos con el mes.
+export struct CalendarCell {
+    day: int,
+    is-today: bool,
+    muted: bool,
+}
+
+export global CalendarAdapter {
+    in-out property <string> month-label;
+    in-out property <[CalendarCell]> cells;
+    callback prev-month;
+    callback next-month;
+}
+
 export component CalendarWidget {
     Rectangle {
         border-radius: 12px;
@@ -11,27 +26,83 @@ export component CalendarWidget {
 
             HorizontalLayout {
                 alignment: center;
-                spacing: 12px;
-                Text {
-                    text: "chevron_left";
-                    font-family: Theme.icon-font-family;
-                    font-size: 14px;
-                    color: Theme.on-surface-variant;
+                spacing: 6px;
+
+                // Chevrons con su propio state layer: el widget entero no
+                // escucha clicks, solo el mes se navega.
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 11px;
+                    background: prev-btn.has-hover ? Theme.bar-item-hover : transparent;
+                    animate background {
+                        duration: 120ms;
+                        easing: ease-out;
+                    }
+
+                    // El glifo de la fuente de iconos cae bajo el centro de
+                    // su caja: se sube 1px para centrarlo con las mayúsculas
+                    // del mes.
+                    Text {
+                        text: "chevron_left";
+                        y: -1px;
+                        height: 22px;
+                        font-family: Theme.icon-font-family;
+                        font-size: 14px;
+                        color: Theme.on-surface-variant;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    prev-btn := TouchArea {
+                        clicked => {
+                            CalendarAdapter.prev-month();
+                        }
+                    }
                 }
 
+                // Ancho mínimo fijo: al cambiar "Mayo" por "Septiembre" el
+                // título no debe mover los chevrons. Alto de 22 con el texto
+                // centrado para que quede a la altura de los botones (si no,
+                // el texto se pega arriba y los chevrons caen más abajo).
                 Text {
-                    text: "Junio 2026";
+                    text: CalendarAdapter.month-label;
+                    min-width: 104px;
+                    height: 22px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                     font-family: Theme.font-family;
                     font-size: 13px;
                     font-weight: 600;
                     color: Theme.on-surface;
                 }
 
-                Text {
-                    text: "chevron_right";
-                    font-family: Theme.icon-font-family;
-                    font-size: 14px;
-                    color: Theme.on-surface-variant;
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 11px;
+                    background: next-btn.has-hover ? Theme.bar-item-hover : transparent;
+                    animate background {
+                        duration: 120ms;
+                        easing: ease-out;
+                    }
+
+                    Text {
+                        text: "chevron_right";
+                        y: -1px;
+                        height: 22px;
+                        font-family: Theme.icon-font-family;
+                        font-size: 14px;
+                        color: Theme.on-surface-variant;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    next-btn := TouchArea {
+                        clicked => {
+                            CalendarAdapter.next-month();
+                        }
+                    }
                 }
             }
 
@@ -102,384 +173,31 @@ export component CalendarWidget {
                 }
             }
 
-            HorizontalLayout {
+            // Siempre 6 filas: el alto del calendario no cambia de mes y así
+            // el panel (sin scroll) no salta al navegar.
+            GridLayout {
                 spacing: 2px;
 
-                Text {
-                    text: "1";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "2";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Rectangle {
+                // GridLayout coloca en una sola fila lo que no lleva
+                // row/col explícitos: el índice de la celda da la semana.
+                for cell[index] in CalendarAdapter.cells : Rectangle {
+                    row: index / 7;
+                    col: Math.mod(index, 7);
                     min-width: 28px;
                     min-height: 22px;
                     border-radius: 11px;
-                    background: Theme.primary;
+                    background: cell.is-today ? Theme.primary : transparent;
+
                     Text {
-                        text: "3";
+                        text: "\{cell.day}";
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         font-family: Theme.font-family;
                         font-size: 11px;
-                        font-weight: 600;
-                        color: Theme.on-primary;
+                        font-weight: cell.is-today ? 600 : 400;
+                        color: cell.is-today ? Theme.on-primary : Theme.on-surface;
+                        opacity: cell.muted ? 0.35 : 1.0;
                     }
-                }
-
-                Text {
-                    text: "4";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "5";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "6";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "7";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 2px;
-                Text {
-                    text: "8";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "9";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "10";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "11";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "12";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "13";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "14";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 2px;
-                Text {
-                    text: "15";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "16";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "17";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "18";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "19";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "20";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "21";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 2px;
-                Text {
-                    text: "22";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "23";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "24";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "25";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "26";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "27";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "28";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 2px;
-                Text {
-                    text: "29";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Text {
-                    text: "30";
-                    min-width: 28px;
-                    min-height: 22px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    font-family: Theme.font-family;
-                    font-size: 11px;
-                    color: Theme.on-surface;
-                }
-
-                Rectangle {
-                    min-width: 28px;
-                    min-height: 22px;
-                    background: transparent;
-                }
-
-                Rectangle {
-                    min-width: 28px;
-                    min-height: 22px;
-                    background: transparent;
-                }
-
-                Rectangle {
-                    min-width: 28px;
-                    min-height: 22px;
-                    background: transparent;
-                }
-
-                Rectangle {
-                    min-width: 28px;
-                    min-height: 22px;
-                    background: transparent;
-                }
-
-                Rectangle {
-                    min-width: 28px;
-                    min-height: 22px;
-                    background: transparent;
                 }
             }
         }

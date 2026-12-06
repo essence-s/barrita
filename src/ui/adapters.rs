@@ -4,7 +4,7 @@ use crate::app::bluetooth::BluetoothController;
 use crate::app::clock::ClockController;
 use crate::app::dock::DockController;
 use crate::app::colorize::ColorizeController;
-use crate::app::control_center::ControlCenterController;
+use crate::app::control_center::{CalendarController, ControlCenterController};
 use crate::app::media::MediaController;
 use crate::app::network::NetworkController;
 use crate::app::notification::NotificationController;
@@ -42,6 +42,8 @@ pub fn connect_all(ios: &Ios) {
         bluetooth,
         wifi,
     );
+    // Calendario del dashboard: vive solo en la ventana del panel.
+    CalendarController::connect(ios.panel.ui.clone());
     // La barra y el reproductor del panel comparten carátula y controles: el
     // global es por-ventana, así que el controller escribe en las dos.
     MediaController::connect(ios.bar, ios.panel.ui.clone());

@@ -1,3 +1,7 @@
+mod calendar;
+
+pub use calendar::CalendarController;
+
 use crate::app::bluetooth::BluetoothHandle;
 use crate::app::wifi::WifiHandle;
 use crate::shell::{PANEL_HEIGHT, PANEL_LEFT, PANEL_TOP, PANEL_WIDTH};
