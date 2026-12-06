@@ -1,25 +1,37 @@
 import { Theme } from "../../../ui/styles/theme.slint";
+import { MediaAdapter } from "../../media/media.slint";
 
+// Reproductor del dashboard. Lee el MediaAdapter de esta ventana (globales
+// por-ventana: MediaController escribe también la instancia del panel) y usa
+// de fondo la misma carátula difuminada de la barra: media ya la decodifica y
+// la reduce a 192px, aquí solo se estira, sin un segundo decode ni blur.
 export component MusicPlayer {
-    in-out property <string> song-title: "Song Title";
-    in-out property <string> artist: "Artist";
-    in-out property <string> status: "playing";
-    in-out property <bool> has-player: true;
-
-    callback play-pause();
-    callback next();
-    callback previous();
-
     Rectangle {
         border-radius: 14px;
-        border-width: 1.5px;
+        clip: true;
         background: Theme.surface-container-high;
+
+        Image {
+            width: 100%;
+            height: 100%;
+            source: MediaAdapter.cover;
+            visible: MediaAdapter.has-cover;
+            image-fit: cover;
+        }
+
+        // Scrim vertical: el arte queda de fondo, el texto se lee encima.
+        Rectangle {
+            visible: MediaAdapter.has-cover;
+            background: @linear-gradient(180deg, #00000040 0%, #00000080 50%, #000000d9 100%);
+        }
 
         VerticalLayout {
             alignment: center;
             padding: 16px;
-            spacing: 10px;
+            spacing: 6px;
 
+            // Carátula circular. Es la misma imagen de la barra: al dibujarse
+            // a 90px desde los 192px del thumb se ve nítida, sin otro decode.
             HorizontalLayout {
                 alignment: center;
 
@@ -27,9 +39,20 @@ export component MusicPlayer {
                     width: 90px;
                     height: 90px;
                     border-radius: 45px;
+                    clip: true;
+                    // Fallback sin carátula: mismo degradado de antes.
                     background: @linear-gradient(135deg, Theme.primary, Theme.secondary-container);
-                    Text {
-                        text: "music_note";
+
+                    Image {
+                        width: 100%;
+                        height: 100%;
+                        source: MediaAdapter.cover-sharp;
+                        visible: MediaAdapter.has-cover;
+                        image-fit: cover;
+                    }
+
+                    if (!MediaAdapter.has-cover) : Text {
+                        text: MediaAdapter.has-player ? "music_note" : "music_off";
                         font-family: Theme.icon-font-family;
                         font-size: 36px;
                         color: Theme.on-primary-container;
@@ -40,132 +63,147 @@ export component MusicPlayer {
                 }
             }
 
-            Text {
-                text: root.song-title;
-                font-family: Theme.font-family;
-                font-size: 14px;
-                font-weight: 700;
-                color: Theme.on-surface;
-                horizontal-alignment: center;
+            Rectangle {
+                height: 6px;
             }
 
             Text {
-                text: root.artist;
+                text: MediaAdapter.title;
+                font-family: Theme.font-family;
+                font-size: 15px;
+                font-weight: 700;
+                color: Theme.on-surface;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+
+            if (MediaAdapter.artist != "") : Text {
+                text: MediaAdapter.artist;
                 font-family: Theme.font-family;
                 font-size: 11px;
                 color: Theme.on-surface-variant;
                 horizontal-alignment: center;
+                overflow: elide;
+            }
+
+            Rectangle {
+                height: 12px;
             }
 
             HorizontalLayout {
                 alignment: center;
-                spacing: 6px;
+                spacing: 8px;
 
-                TouchArea {
-                    clicked => {
-                        root.previous();
-                    }
-                    Text {
-                        text: "skip_previous";
-                        font-family: Theme.icon-font-family;
-                        font-size: 16px;
-                        color: #999999;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
+                // Anterior: la caja mide lo mismo que el play (52) para que
+                // la fila los centre igual; el state layer es el círculo de
+                // 38 centrado dentro.
+                Rectangle {
+                    width: 52px;
+                    height: 52px;
+                    opacity: MediaAdapter.has-player ? 1.0 : 0.4;
 
-                Text {
-                    text: "fast_rewind";
-                    font-family: Theme.icon-font-family;
-                    font-size: 16px;
-                    color: #999999;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-
-                TouchArea {
-                    width: 36px;
-                    height: 36px;
-                    clicked => {
-                        root.play-pause();
-                    }
                     Rectangle {
-                        width: 36px;
-                        height: 36px;
-                        border-radius: 18px;
-                        background: Theme.primary;
-                        Text {
-                            text: root.has-player ? (root.status == "playing" ? "pause" : "play_arrow") : "play_arrow";
-                            font-family: Theme.icon-font-family;
-                            font-size: 20px;
-                            color: Theme.on-primary;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        x: 7px;
+                        y: 7px;
+                        width: 38px;
+                        height: 38px;
+                        border-radius: 19px;
+                        background: prev.has-hover ? #ffffff26 : transparent;
+                        animate background {
+                            duration: 120ms;
+                            easing: ease-out;
+                        }
+
+                        // SVG oficial (Material Symbols Rounded, FILL 1) de
+                        // src/assets/icons: la fuente incluida no trae el eje
+                        // FILL, así que van como imagen y se colorean con el
+                        // tema.
+                        Image {
+                            x: 7px;
+                            y: 7px;
+                            width: 24px;
+                            height: 24px;
+                            source: @image-url("../../../assets/icons/skip_previous.svg");
+                            colorize: Theme.on-surface;
+                        }
+
+                        prev := TouchArea {
+                            enabled: MediaAdapter.has-player;
+                            clicked => {
+                                MediaAdapter.previous();
+                            }
                         }
                     }
                 }
 
-                Text {
-                    text: "fast_forward";
-                    font-family: Theme.icon-font-family;
-                    font-size: 16px;
-                    color: #999999;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
+                // Play/pausa: botón lleno (primary) con state layer.
+                Rectangle {
+                    width: 52px;
+                    height: 52px;
+                    border-radius: 26px;
+                    background: Theme.primary;
+                    opacity: MediaAdapter.has-player ? 1.0 : 0.4;
 
-                TouchArea {
-                    clicked => {
-                        root.next();
+                    Rectangle {
+                        width: 100%;
+                        height: 100%;
+                        border-radius: 26px;
+                        background: #ffffff26;
+                        visible: play.has-hover;
                     }
-                    Text {
-                        text: "skip_next";
-                        font-family: Theme.icon-font-family;
-                        font-size: 16px;
-                        color: #999999;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+
+                    Image {
+                        x: 9px;
+                        y: 9px;
+                        width: 34px;
+                        height: 34px;
+                        source: MediaAdapter.status == "playing"
+                            ? @image-url("../../../assets/icons/pause.svg")
+                            : @image-url("../../../assets/icons/play_arrow.svg");
+                        colorize: Theme.on-primary;
+                    }
+
+                    play := TouchArea {
+                        enabled: MediaAdapter.has-player;
+                        clicked => {
+                            MediaAdapter.play-pause();
+                        }
                     }
                 }
-            }
-
-            Rectangle {
-                height: 3px;
-                border-radius: 2px;
-                background: #444444;
 
                 Rectangle {
-                    x: 0px;
-                    width: parent.width * 0.65;
-                    height: 100%;
-                    border-radius: 2px;
-                    background: Theme.primary;
-                }
-            }
+                    width: 52px;
+                    height: 52px;
+                    opacity: MediaAdapter.has-player ? 1.0 : 0.4;
 
-            HorizontalLayout {
-                alignment: center;
-                spacing: 2px;
-                Text {
-                    text: "1:30";
-                    font-family: Theme.font-family;
-                    font-size: 10px;
-                    color: #999999;
-                }
+                    Rectangle {
+                        x: 7px;
+                        y: 7px;
+                        width: 38px;
+                        height: 38px;
+                        border-radius: 19px;
+                        background: next.has-hover ? #ffffff26 : transparent;
+                        animate background {
+                            duration: 120ms;
+                            easing: ease-out;
+                        }
 
-                Text {
-                    text: "/";
-                    font-family: Theme.font-family;
-                    font-size: 10px;
-                    color: #555555;
-                }
+                        Image {
+                            x: 7px;
+                            y: 7px;
+                            width: 24px;
+                            height: 24px;
+                            source: @image-url("../../../assets/icons/skip_next.svg");
+                            colorize: Theme.on-surface;
+                        }
 
-                Text {
-                    text: "2:42";
-                    font-family: Theme.font-family;
-                    font-size: 10px;
-                    color: #999999;
+                        next := TouchArea {
+                            enabled: MediaAdapter.has-player;
+                            clicked => {
+                                MediaAdapter.next();
+                            }
+                        }
+                    }
                 }
             }
         }

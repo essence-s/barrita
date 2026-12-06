@@ -42,7 +42,9 @@ pub fn connect_all(ios: &Ios) {
         bluetooth,
         wifi,
     );
-    MediaController::connect(ios.bar);
+    // La barra y el reproductor del panel comparten carátula y controles: el
+    // global es por-ventana, así que el controller escribe en las dos.
+    MediaController::connect(ios.bar, ios.panel.ui.clone());
     NetworkController::connect(ios.bar);
     NotificationController::connect(ios.notif.handle.clone(), ios.notif.ui.clone());
     OsdController::connect(ios.osd.handle.clone(), ios.osd.ui.clone(), ios.config.clone());

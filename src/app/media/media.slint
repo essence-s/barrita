@@ -6,7 +6,10 @@ export global MediaAdapter {
     in-out property <bool> has-player: true;
     in-out property <string> title: "Sin música";
     in-out property <string> artist: "Artista";
+    // Mismo thumb en dos versiones: `cover` difuminada (fondos) y
+    // `cover-sharp` nítida (círculo del reproductor). Un solo decode.
     in-out property <image> cover;
+    in-out property <image> cover-sharp;
     in-out property <bool> has-cover: false;
 
     callback play-pause();

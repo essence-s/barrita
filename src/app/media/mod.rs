@@ -126,11 +126,65 @@ fn refresh_if_changed(
     current
 }
 
+/// Aplica la carátula a las dos ventanas que la muestran: la barra y el
+/// reproductor del panel. Corre dentro del event-loop, así el `slint::Image`
+/// se construye una sola vez y se clona para cada global (una imagen 192px
+/// difuminada sirve de fondo en ambas: no se decodifica dos veces).
+fn apply_cover(
+    bar: &slint::Weak<crate::StatusBarWindow>,
+    panel: &slint::Weak<crate::ControlCenter>,
+    cover: Option<crate::ui::image::Cover>,
+) {
+    let (sharp, blurred) = match cover {
+        Some(cover) => (
+            Some(crate::ui::image::rgba_to_slint_image(
+                cover.sharp, cover.width, cover.height,
+            )),
+            Some(crate::ui::image::rgba_to_slint_image(
+                cover.blurred,
+                cover.width,
+                cover.height,
+            )),
+        ),
+        None => (None, None),
+    };
+    if let Some(window) = bar.upgrade() {
+        set_cover(
+            &window.global::<crate::MediaAdapter>(),
+            sharp.as_ref(),
+            blurred.as_ref(),
+        );
+    }
+    if let Some(window) = panel.upgrade() {
+        set_cover(
+            &window.global::<crate::MediaAdapter>(),
+            sharp.as_ref(),
+            blurred.as_ref(),
+        );
+    }
+}
+
+fn set_cover(
+    adapter: &crate::MediaAdapter,
+    sharp: Option<&slint::Image>,
+    blurred: Option<&slint::Image>,
+) {
+    match (sharp, blurred) {
+        (Some(sharp), Some(blurred)) => {
+            adapter.set_cover_sharp(sharp.clone());
+            adapter.set_cover(blurred.clone());
+            adapter.set_has_cover(true);
+        }
+        _ => adapter.set_has_cover(false),
+    }
+}
+
 /// Carga la carátula en un thread aparte (red + decode + blur) y la pushea
 /// solo si sigue vigente (evita races al saltar de canción rápido).
 /// Solo se llama cuando cambia la URL, nunca en idle.
 fn spawn_cover_load(
-    window: &slint::Weak<crate::StatusBarWindow>,
+    bar: &slint::Weak<crate::StatusBarWindow>,
+    panel: &slint::Weak<crate::ControlCenter>,
     generation: &Arc<AtomicU64>,
     url: String,
 ) {
@@ -138,16 +192,12 @@ fn spawn_cover_load(
     let cur = generation.fetch_add(1, Ordering::Relaxed) + 1;
 
     if url.is_empty() {
-        let w = window.clone();
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(w) = w.upgrade() {
-                w.global::<crate::MediaAdapter>().set_has_cover(false);
-            }
-        });
+        let (bar, panel) = (bar.clone(), panel.clone());
+        let _ = slint::invoke_from_event_loop(move || apply_cover(&bar, &panel, None));
         return;
     }
 
-    let w = window.clone();
+    let (bar, panel) = (bar.clone(), panel.clone());
     let g = generation.clone();
     thread::spawn(move || {
         // Píxeles crudos (`Vec` sí es `Send`); el `slint::Image` se
@@ -156,20 +206,7 @@ fn spawn_cover_load(
         if g.load(Ordering::Relaxed) != cur {
             return;
         }
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(w) = w.upgrade() {
-                let a = w.global::<crate::MediaAdapter>();
-                match cover {
-                    Some((raw, cw, ch)) => {
-                        a.set_cover(crate::ui::image::rgba_to_slint_image(raw, cw, ch));
-                        a.set_has_cover(true);
-                    }
-                    None => {
-                        a.set_has_cover(false);
-                    }
-                }
-            }
-        });
+        let _ = slint::invoke_from_event_loop(move || apply_cover(&bar, &panel, cover));
     });
 }
 
@@ -203,30 +240,41 @@ fn control_action(action: &str) {
     });
 }
 
+fn wire_player(adapter: crate::MediaAdapter) {
+    adapter.on_play_pause(|| control_action("play-pause"));
+    adapter.on_next(|| control_action("next"));
+    adapter.on_previous(|| control_action("previous"));
+}
+
+fn apply_state(adapter: &crate::MediaAdapter, state: &MediaState) {
+    adapter.set_has_player(state.has_player);
+    adapter.set_status(state.status.as_str().into());
+    adapter.set_title(state.title.as_str().into());
+    adapter.set_artist(state.artist.as_str().into());
+}
+
 pub struct MediaController;
 
 impl MediaController {
-    pub fn connect(window: &crate::StatusBarWindow) {
-        window
-            .global::<crate::MediaAdapter>()
-            .on_play_pause(|| control_action("play-pause"));
-        window
-            .global::<crate::MediaAdapter>()
-            .on_next(|| control_action("next"));
-        window
-            .global::<crate::MediaAdapter>()
-            .on_previous(|| control_action("previous"));
+    pub fn connect(window: &crate::StatusBarWindow, panel: slint::Weak<crate::ControlCenter>) {
+        // Los globals son por-ventana: el reproductor del panel necesita sus
+        // propios callbacks; registrar solo los de la barra deja sus botones
+        // sin acción.
+        wire_player(window.global::<crate::MediaAdapter>());
+        if let Some(panel) = panel.upgrade() {
+            wire_player(panel.global::<crate::MediaAdapter>());
+        }
 
-        let weak = window.as_weak();
+        let bar = window.as_weak();
         let publisher = {
-            let weak = weak.clone();
+            let bar = bar.clone();
+            let panel = panel.clone();
             Publisher::new(move |state: MediaState| {
-                if let Some(window) = weak.upgrade() {
-                    let adapter = window.global::<crate::MediaAdapter>();
-                    adapter.set_has_player(state.has_player);
-                    adapter.set_status(state.status.as_str().into());
-                    adapter.set_title(state.title.as_str().into());
-                    adapter.set_artist(state.artist.as_str().into());
+                if let Some(window) = bar.upgrade() {
+                    apply_state(&window.global::<crate::MediaAdapter>(), &state);
+                }
+                if let Some(window) = panel.upgrade() {
+                    apply_state(&window.global::<crate::MediaAdapter>(), &state);
                 }
             })
         };
@@ -280,7 +328,7 @@ impl MediaController {
             let current = refresh_if_changed(&finder, &publisher, &mut last, &mut initialized);
             if current.art_url != last_art {
                 last_art = current.art_url.clone();
-                spawn_cover_load(&weak, &generation, current.art_url);
+                spawn_cover_load(&bar, &panel, &generation, current.art_url);
             }
 
             log::info!("[media] escuchando eventos MPRIS (sin polling)");
@@ -296,7 +344,7 @@ impl MediaController {
                         refresh_if_changed(&finder, &publisher, &mut last, &mut initialized);
                     if current.art_url != last_art {
                         last_art = current.art_url.clone();
-                        spawn_cover_load(&weak, &generation, current.art_url);
+                        spawn_cover_load(&bar, &panel, &generation, current.art_url);
                     }
                 }
                 // Nothing/MethodReturn/etc: ignorar sin consultar D-Bus.

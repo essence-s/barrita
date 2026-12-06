@@ -71,13 +71,23 @@ fn cover_bytes(art_url: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// Carátula lista para la UI: el mismo thumb en dos versiones, una nítida
+/// (círculo del reproductor) y otra difuminada (fondos). Sale de un único
+/// decode.
+pub struct Cover {
+    pub width: u32,
+    pub height: u32,
+    pub sharp: Vec<u8>,
+    pub blurred: Vec<u8>,
+}
+
 /// Carga la carátula MPRIS, la reduce a thumb y la difumina en el hilo de
 /// fondo (Slint no tiene backdrop-blur). Retorna píxeles RGBA crudos porque
 /// `slint::Image` no es `Send`: la imagen se construye con
 /// [`rgba_to_slint_image`] ya dentro del event-loop. Retorna `None` si no
 /// hay arte útil. Llamar solo cuando cambia la URL: lleva red + decode +
 /// blur (~ms).
-pub fn load_cover(art_url: &str) -> Option<(Vec<u8>, u32, u32)> {
+pub fn load_cover(art_url: &str) -> Option<Cover> {
     let bytes = cover_bytes(art_url)?;
     if bytes.len() < 500 {
         return None;
@@ -92,13 +102,19 @@ pub fn load_cover(art_url: &str) -> Option<(Vec<u8>, u32, u32)> {
     let nw = ((w as f32 * scale) as u32).max(1);
     let nh = ((h as f32 * scale) as u32).max(1);
     let thumb = img.thumbnail(nw, nh);
+    let sharp = thumb.to_rgba8();
     let blurred = image::imageops::blur(&thumb, 2.0);
     let (bw, bh) = (blurred.width(), blurred.height());
     if bw == 0 || bh == 0 {
         return None;
     }
 
-    Some((blurred.into_raw(), bw, bh))
+    Some(Cover {
+        width: bw,
+        height: bh,
+        sharp: sharp.into_raw(),
+        blurred: blurred.into_raw(),
+    })
 }
 
 /// Construye el `slint::Image` desde píxeles RGBA. Llamar dentro del
