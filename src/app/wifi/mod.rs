@@ -41,7 +41,7 @@ enum Action {
 #[derive(Clone)]
 pub struct WifiHandle {
     tx: mpsc::Sender<Action>,
-    ctrl: slint::Weak<crate::ControlCenter>,
+    ctrl: slint::Weak<crate::StatusBarWindow>,
 }
 
 impl WifiHandle {
@@ -68,7 +68,7 @@ thread_local! {
 pub struct WifiController;
 
 impl WifiController {
-    pub fn connect(ctrl: slint::Weak<crate::ControlCenter>, handle: WinHandle) -> WifiHandle {
+    pub fn connect(ctrl: slint::Weak<crate::StatusBarWindow>, handle: WinHandle) -> WifiHandle {
         let (tx, rx) = mpsc::channel();
         let wifi_handle = WifiHandle {
             tx: tx.clone(),
@@ -164,7 +164,7 @@ impl WifiController {
     }
 }
 
-fn clear_editor(ctrl: &slint::Weak<crate::ControlCenter>) {
+fn clear_editor(ctrl: &slint::Weak<crate::StatusBarWindow>) {
     if let Some(window) = ctrl.upgrade() {
         let adapter = window.global::<crate::WifiAdapter>();
         adapter.set_editor_ssid("".into());
@@ -172,7 +172,7 @@ fn clear_editor(ctrl: &slint::Weak<crate::ControlCenter>) {
     }
 }
 
-fn apply(ctrl: &slint::Weak<crate::ControlCenter>, snapshot: &WifiSnapshot) {
+fn apply(ctrl: &slint::Weak<crate::StatusBarWindow>, snapshot: &WifiSnapshot) {
     let Some(window) = ctrl.upgrade() else {
         return;
     };
@@ -325,7 +325,7 @@ fn state_loop(publisher: Publisher<WifiSnapshot>) {
     }
 }
 
-fn action_loop(rx: mpsc::Receiver<Action>, ctrl: slint::Weak<crate::ControlCenter>) {
+fn action_loop(rx: mpsc::Receiver<Action>, ctrl: slint::Weak<crate::StatusBarWindow>) {
     let mut conn: Option<Connection> = None;
 
     while let Ok(action) = rx.recv() {
@@ -384,7 +384,7 @@ fn action_loop(rx: mpsc::Receiver<Action>, ctrl: slint::Weak<crate::ControlCente
     }
 }
 
-fn set_busy(ctrl: &slint::Weak<crate::ControlCenter>, ssid: &str) {
+fn set_busy(ctrl: &slint::Weak<crate::StatusBarWindow>, ssid: &str) {
     let ctrl = ctrl.clone();
     let ssid = ssid.to_string();
     let _ = slint::invoke_from_event_loop(move || {
@@ -396,7 +396,7 @@ fn set_busy(ctrl: &slint::Weak<crate::ControlCenter>, ssid: &str) {
     });
 }
 
-fn set_error(ctrl: &slint::Weak<crate::ControlCenter>, message: &str) {
+fn set_error(ctrl: &slint::Weak<crate::StatusBarWindow>, message: &str) {
     let ctrl = ctrl.clone();
     let message = message.to_string();
     let _ = slint::invoke_from_event_loop(move || {

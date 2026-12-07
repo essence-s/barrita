@@ -10,6 +10,7 @@ import { ArticleWidget } from "../app/article/article.slint";
 import { MediaWidget } from "../app/media/media.slint";
 import { TrayWidget } from "../app/tray/tray.slint";
 import { LogoWidget } from "../app/logo/logo.slint";
+import { ControlCenterPanel } from "../app/control_center/control_center.slint";
 
 export component StatusBarWindow inherits Window {
     title: "Barrita";
@@ -17,8 +18,11 @@ export component StatusBarWindow inherits Window {
     background: transparent;
     always-on-top: true;
     width: 1366px;
-    // Cuerpo + franja donde bajan las curvas cóncavas de los extremos.
-    height: Theme.bar-height + Theme.bar-taper;
+    // Cuerpo de la barra + franja de las curvas cóncavas + el alto del panel:
+    // el control center se dibuja dentro de esta misma surface, así las dos
+    // piezas comparten un solo vidrio y un solo blur (sin costura entre
+    // layer surfaces). Solo 0..bar-height es barra; el resto es panel.
+    height: 454px;
 
     callback media_play_pause();
     callback media_next();
@@ -31,7 +35,8 @@ export component StatusBarWindow inherits Window {
         x: 0;
         y: 0;
         width: 100%;
-        height: 100%;
+        // Alto de la placa, no de la ventana: abajo vive el panel.
+        height: Theme.bar-height + Theme.bar-taper;
 
         Path {
             x: 0;
@@ -156,5 +161,12 @@ export component StatusBarWindow inherits Window {
                 }
             }
         }
+    }
+
+    // Control center dentro de la misma surface que la barra: mismo vidrio,
+    // mismo blur, sin costura. Se coloca justo debajo del cuerpo de la barra.
+    ControlCenterPanel {
+        x: (root.width - 800px) / 2;
+        y: Theme.bar-height;
     }
 }

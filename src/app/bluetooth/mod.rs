@@ -63,7 +63,7 @@ pub struct BluetoothController;
 impl BluetoothController {
     pub fn connect(
         window: &crate::StatusBarWindow,
-        ctrl: slint::Weak<crate::ControlCenter>,
+        ctrl: slint::Weak<crate::StatusBarWindow>,
     ) -> BluetoothHandle {
         let adapter = window.global::<crate::BluetoothAdapter>();
         adapter.on_bluetooth_clicked(|| {
@@ -247,7 +247,7 @@ fn log_transitions(last: &Snapshot, current: &Snapshot) {
 
 fn apply(
     bar: &slint::Weak<crate::StatusBarWindow>,
-    ctrl: &slint::Weak<crate::ControlCenter>,
+    ctrl: &slint::Weak<crate::StatusBarWindow>,
     snapshot: &Snapshot,
 ) {
     // `BluetoothAdapter` es por-window: la barra dibuja el icono y la página
@@ -331,7 +331,7 @@ fn to_slint(row: &DeviceRow) -> crate::BluetoothDevice {
 
 fn action_loop(
     rx: mpsc::Receiver<Action>,
-    ctrl: slint::Weak<crate::ControlCenter>,
+    ctrl: slint::Weak<crate::StatusBarWindow>,
     adapter_path: Arc<Mutex<Option<String>>>,
 ) {
     let mut conn: Option<Connection> = None;
@@ -452,7 +452,7 @@ fn connect_error(e: &dbus::Error) -> &'static str {
     }
 }
 
-fn set_busy(ctrl: &slint::Weak<crate::ControlCenter>, path: &str) {
+fn set_busy(ctrl: &slint::Weak<crate::StatusBarWindow>, path: &str) {
     let ctrl = ctrl.clone();
     let path = path.to_string();
     let _ = slint::invoke_from_event_loop(move || {
@@ -464,7 +464,7 @@ fn set_busy(ctrl: &slint::Weak<crate::ControlCenter>, path: &str) {
     });
 }
 
-fn set_error(ctrl: &slint::Weak<crate::ControlCenter>, message: &str) {
+fn set_error(ctrl: &slint::Weak<crate::StatusBarWindow>, message: &str) {
     if message.is_empty() {
         return;
     }

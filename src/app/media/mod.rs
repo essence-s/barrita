@@ -126,13 +126,12 @@ fn refresh_if_changed(
     current
 }
 
-/// Aplica la carátula a las dos ventanas que la muestran: la barra y el
-/// reproductor del panel. Corre dentro del event-loop, así el `slint::Image`
-/// se construye una sola vez y se clona para cada global (una imagen 192px
-/// difuminada sirve de fondo en ambas: no se decodifica dos veces).
+/// Aplica la carátula a la ventana que la muestra en dos lugares: la cápsula
+/// de la barra y el reproductor del panel, que viven en la misma ventana y
+/// comparten global. Corre dentro del event-loop, así el `slint::Image` se
+/// construye una sola vez.
 fn apply_cover(
-    bar: &slint::Weak<crate::StatusBarWindow>,
-    panel: &slint::Weak<crate::ControlCenter>,
+    window: &slint::Weak<crate::StatusBarWindow>,
     cover: Option<crate::ui::image::Cover>,
 ) {
     let (sharp, blurred) = match cover {
@@ -148,14 +147,7 @@ fn apply_cover(
         ),
         None => (None, None),
     };
-    if let Some(window) = bar.upgrade() {
-        set_cover(
-            &window.global::<crate::MediaAdapter>(),
-            sharp.as_ref(),
-            blurred.as_ref(),
-        );
-    }
-    if let Some(window) = panel.upgrade() {
+    if let Some(window) = window.upgrade() {
         set_cover(
             &window.global::<crate::MediaAdapter>(),
             sharp.as_ref(),
@@ -183,8 +175,7 @@ fn set_cover(
 /// solo si sigue vigente (evita races al saltar de canción rápido).
 /// Solo se llama cuando cambia la URL, nunca en idle.
 fn spawn_cover_load(
-    bar: &slint::Weak<crate::StatusBarWindow>,
-    panel: &slint::Weak<crate::ControlCenter>,
+    window: &slint::Weak<crate::StatusBarWindow>,
     generation: &Arc<AtomicU64>,
     url: String,
 ) {
@@ -192,12 +183,12 @@ fn spawn_cover_load(
     let cur = generation.fetch_add(1, Ordering::Relaxed) + 1;
 
     if url.is_empty() {
-        let (bar, panel) = (bar.clone(), panel.clone());
-        let _ = slint::invoke_from_event_loop(move || apply_cover(&bar, &panel, None));
+        let window = window.clone();
+        let _ = slint::invoke_from_event_loop(move || apply_cover(&window, None));
         return;
     }
 
-    let (bar, panel) = (bar.clone(), panel.clone());
+    let window = window.clone();
     let g = generation.clone();
     thread::spawn(move || {
         // Píxeles crudos (`Vec` sí es `Send`); el `slint::Image` se
@@ -206,7 +197,7 @@ fn spawn_cover_load(
         if g.load(Ordering::Relaxed) != cur {
             return;
         }
-        let _ = slint::invoke_from_event_loop(move || apply_cover(&bar, &panel, cover));
+        let _ = slint::invoke_from_event_loop(move || apply_cover(&window, cover));
     });
 }
 
@@ -256,24 +247,16 @@ fn apply_state(adapter: &crate::MediaAdapter, state: &MediaState) {
 pub struct MediaController;
 
 impl MediaController {
-    pub fn connect(window: &crate::StatusBarWindow, panel: slint::Weak<crate::ControlCenter>) {
-        // Los globals son por-ventana: el reproductor del panel necesita sus
-        // propios callbacks; registrar solo los de la barra deja sus botones
-        // sin acción.
+    pub fn connect(window: &crate::StatusBarWindow) {
+        // Barra y panel son la misma ventana y el mismo global de media: un
+        // solo registro de botones alcanza para los dos.
         wire_player(window.global::<crate::MediaAdapter>());
-        if let Some(panel) = panel.upgrade() {
-            wire_player(panel.global::<crate::MediaAdapter>());
-        }
 
-        let bar = window.as_weak();
+        let weak = window.as_weak();
         let publisher = {
-            let bar = bar.clone();
-            let panel = panel.clone();
+            let weak = weak.clone();
             Publisher::new(move |state: MediaState| {
-                if let Some(window) = bar.upgrade() {
-                    apply_state(&window.global::<crate::MediaAdapter>(), &state);
-                }
-                if let Some(window) = panel.upgrade() {
+                if let Some(window) = weak.upgrade() {
                     apply_state(&window.global::<crate::MediaAdapter>(), &state);
                 }
             })
@@ -328,7 +311,7 @@ impl MediaController {
             let current = refresh_if_changed(&finder, &publisher, &mut last, &mut initialized);
             if current.art_url != last_art {
                 last_art = current.art_url.clone();
-                spawn_cover_load(&bar, &panel, &generation, current.art_url);
+                spawn_cover_load(&weak, &generation, current.art_url);
             }
 
             log::info!("[media] escuchando eventos MPRIS (sin polling)");
@@ -344,7 +327,7 @@ impl MediaController {
                         refresh_if_changed(&finder, &publisher, &mut last, &mut initialized);
                     if current.art_url != last_art {
                         last_art = current.art_url.clone();
-                        spawn_cover_load(&bar, &panel, &generation, current.art_url);
+                        spawn_cover_load(&weak, &generation, current.art_url);
                     }
                 }
                 // Nothing/MethodReturn/etc: ignorar sin consultar D-Bus.

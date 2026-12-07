@@ -1,24 +1,29 @@
 import { Theme } from "../../ui/styles/theme.slint";
 import { Dashboard } from "dashboard/dashboard.slint";
-import { BluetoothPage, BluetoothDevicesAdapter } from "../bluetooth/devices.slint";
+import {
+    BluetoothPage,
+    BluetoothDevicesAdapter,
+} from "../bluetooth/devices.slint";
 import { WifiPage, WifiAdapter } from "../wifi/wifi.slint";
 import { ControlCenterAdapter } from "adapter.slint";
 
-export component ControlCenter inherits Window {
-    no-frame: true;
-    // La surface mide siempre 800x450: redimensionarla desmapea el buffer, el
-    // puntero pierde el hover y el panel se cerraba solo al abrir una página.
-    // Lo que cambia es la placa visible, que se anima al tamaño objetivo;
-    // Rust recorta la input region a esa medida para que el sobrante
-    // transparente no se coma los clicks.
+// El panel ya no es una layer surface propia: se dibuja dentro de la ventana
+// de la barra (misma surface, mismo blur), así el vidrio es continuo de una
+// pieza a la otra en vez de dos placas con dos muestreos distintos. La barra
+// lo coloca en x = (ancho - 800) / 2, y = alto de la barra.
+export component ControlCenterPanel inherits Rectangle {
+    // 800x420 fijos: la placa visible se anima dentro de esta región y Rust
+    // recorta la input region a esa medida para que el sobrante transparente
+    // no se coma los clicks. (Antes el dashboard medía 450 porque el layout
+    // reservaba 30px arriba para el espaciador; ya no existe.)
     width: 800px;
-    height: 450px;
+    height: 420px;
     background: transparent;
 
-    // Tamaño objetivo: dashboard 800x450; las páginas de dispositivos, solo lo
+    // Tamaño objetivo: dashboard 800x420; las páginas de dispositivos, solo lo
     // que mide su contenido.
     out property <length> target-width: ControlCenterAdapter.picker == "" ? 800px : 30px + (ControlCenterAdapter.picker == "wifi" ? WifiAdapter.page-width : BluetoothDevicesAdapter.page-width);
-    out property <length> target-height: ControlCenterAdapter.picker == "" ? 450px : 30px + (ControlCenterAdapter.picker == "wifi" ? WifiAdapter.page-height : BluetoothDevicesAdapter.page-height);
+    out property <length> target-height: ControlCenterAdapter.picker == "" ? 420px : (ControlCenterAdapter.picker == "wifi" ? WifiAdapter.page-height : BluetoothDevicesAdapter.page-height);
 
     // Tamaño dibujado: se anima hacia el objetivo.
     out property <length> plate-width: target-width;
@@ -40,11 +45,11 @@ export component ControlCenter inherits Window {
     }
 
     changed target-width => {
-        ControlCenterAdapter.request-resize();
+        ControlCenterAdapter.request-resize(target-width, target-height);
     }
 
     changed target-height => {
-        ControlCenterAdapter.request-resize();
+        ControlCenterAdapter.request-resize(target-width, target-height);
     }
 
     TouchArea {
@@ -52,7 +57,7 @@ export component ControlCenter inherits Window {
             ControlCenterAdapter.panel-hover(self.has-hover);
         }
 
-        // La surface mide siempre 800x450 y la página es más chica: un click
+        // La surface mide siempre 800x420 y la página es más chica: un click
         // en ese aire cierra igual que el backdrop. Hace falta además del
         // backdrop porque hasta que la input region se recorta (180ms) el
         // panel recibe él mismo esos clicks, y porque la placa tiene las
@@ -80,7 +85,12 @@ export component ControlCenter inherits Window {
                 // Reveal por estado, no por hover: al abrir el puntero esta
                 // sobre la barra, asi que has-hover nunca se activaba y el
                 // panel quedaba fuera del surface (invisible para siempre).
-                y: -root.height;
+                //
+                // El cerrado sube el alto del panel *mas* el de la barra: el
+                // clip oculta el contenido pero no lo saca del hit-test, y si
+                // queda apoyado sobre los 34px de la barra se come el hover
+                // de los widgets (el panel dejaba de abrirse por hover).
+                y: -(root.height + Theme.bar-height);
 
                 // Asimétrico: abrir puede tomar su tiempo, salir no. Al dejar
                 // el hover el panel tiene que irse rápido, no arrastrarse.
@@ -101,100 +111,128 @@ export component ControlCenter inherits Window {
                         }
                     }
                 ]
+                // Placa del panel, una sola pieza: el borde de arriba mide lo
+                // mismo que la barra y de ahí bajan las dos muescas cóncavas
+                // (el panel parece desprenderse de la barra, no ser un
+                // rectángulo pegado abajo). Debajo de los 15px del arco el
+                // cuerpo queda 15px adentro y cierra con esquinas convexas.
+                Path {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    fill: Theme.bar-surface;
+
+                    property <length> w: parent.width;
+                    property <length> h: parent.height;
+
+                    // Borde de arriba completo, pegado a la barra.
+                    MoveTo {
+                        x: 0;
+                        y: 0;
+                    }
+
+                    LineTo {
+                        x: w / 1px;
+                        y: 0;
+                    }
+
+                    // Muesca derecha: arco cóncavo que baja del borde de
+                    // arriba al cuerpo, 15px adentro.
+                    ArcTo {
+                        x: (w - 15px) / 1px;
+                        y: 15;
+                        radius-x: 15;
+                        radius-y: 15;
+                        large-arc: false;
+                        sweep: false;
+                    }
+
+                    LineTo {
+                        x: (w - 15px) / 1px;
+                        y: (h - 15px) / 1px;
+                    }
+
+                    // Esquina inferior derecha, convexa.
+                    ArcTo {
+                        x: (w - 30px) / 1px;
+                        y: h / 1px;
+                        radius-x: 15;
+                        radius-y: 15;
+                        large-arc: false;
+                        sweep: true;
+                    }
+
+                    LineTo {
+                        x: 30;
+                        y: h / 1px;
+                    }
+
+                    // Esquina inferior izquierda, convexa.
+                    ArcTo {
+                        x: 15;
+                        y: (h - 15px) / 1px;
+                        radius-x: 15;
+                        radius-y: 15;
+                        large-arc: false;
+                        sweep: true;
+                    }
+
+                    LineTo {
+                        x: 15;
+                        y: 15;
+                    }
+
+                    // Muesca izquierda: arco cóncavo que sube del cuerpo al
+                    // borde de arriba.
+                    ArcTo {
+                        x: 0;
+                        y: 0;
+                        radius-x: 15;
+                        radius-y: 15;
+                        large-arc: false;
+                        sweep: false;
+                    }
+
+                    Close { }
+                }
+
                 HorizontalLayout {
+                    // El cuerpo de la placa va 15px adentro de la muesca de
+                    // arriba: estos márgenes alinean el contenido con el
+                    // cuerpo, no con el borde superior.
                     Rectangle {
-                        Path {
-                            x: 0;
-                            y: 0;
-                            width: 15px;
-                            height: 15px;
-                            fill: Theme.surface-container;
-
-                            MoveTo {
-                                x: 0;
-                                y: 0;
-                            }
-
-                            LineTo {
-                                x: 15;
-                                y: 0;
-                            }
-
-                            LineTo {
-                                x: 15;
-                                y: 15;
-                            }
-
-                            ArcTo {
-                                x: 0;
-                                y: 0;
-                                radius-x: 15;
-                                radius-y: 15;
-                                large-arc: false;
-                                sweep: false;
-                            }
-
-                            Close { }
-                        }
+                        width: 15px;
                     }
 
                     Rectangle {
-                        background: Theme.surface-container;
+                        // Transparente: la placa ya la pinta el fondo. Este
+                        // rectángulo solo acomoda el contenido.
+                        background: transparent;
                         width: parent.width - 30px;
-                        border-bottom-left-radius: 15px;
-                        border-bottom-right-radius: 15px;
 
                         VerticalLayout {
-                            Rectangle {
-                                height: 30px;
-                            }
-
                             // La página de dispositivos sustituye al
                             // dashboard dentro del mismo surface: sin otra
-                            // layer surface ni geometría que ajustar.
-                            if (ControlCenterAdapter.picker == "") : Dashboard {
-                                height: parent.height - 30px;
+                            // layer surface ni geometría que ajustar. Sin el
+                            // espaciador de 30px, cada página ocupa todo el
+                            // alto de la placa.
+                            if (ControlCenterAdapter.picker == ""): Dashboard {
+                                height: parent.height;
                             }
 
-                            if (ControlCenterAdapter.picker == "bluetooth") : BluetoothPage {
-                                height: parent.height - 30px;
+                            if (ControlCenterAdapter.picker == "bluetooth"): BluetoothPage {
+                                height: parent.height;
                             }
 
-                            if (ControlCenterAdapter.picker == "wifi") : WifiPage {
-                                height: parent.height - 30px;
+                            if (ControlCenterAdapter.picker == "wifi"): WifiPage {
+                                height: parent.height;
                             }
                         }
                     }
 
                     Rectangle {
-                        Path {
-                            x: 0;
-                            y: 0;
-                            width: 15px;
-                            height: 15px;
-                            fill: Theme.surface-container;
-
-                            MoveTo {
-                                x: 0;
-                                y: 0;
-                            }
-
-                            LineTo {
-                                x: 15;
-                                y: 0;
-                            }
-
-                            ArcTo {
-                                x: 0;
-                                y: 15;
-                                radius-x: 15;
-                                radius-y: 15;
-                                large-arc: false;
-                                sweep: false;
-                            }
-
-                            Close { }
-                        }
+                        width: 15px;
                     }
                 }
             }

@@ -28,7 +28,7 @@ pub struct CalendarController;
 impl CalendarController {
     /// El calendario solo existe en la ventana del panel: los globals son
     /// por-window, así que se escribe en esa instancia y no en la barra.
-    pub fn connect(panel: slint::Weak<crate::ControlCenter>) {
+    pub fn connect(panel: slint::Weak<crate::StatusBarWindow>) {
         let Some(window) = panel.upgrade() else {
             return;
         };
@@ -50,7 +50,7 @@ impl CalendarController {
     }
 }
 
-fn shift(panel: &slint::Weak<crate::ControlCenter>, current: &Cell<NaiveDate>, delta: i32) {
+fn shift(panel: &slint::Weak<crate::StatusBarWindow>, current: &Cell<NaiveDate>, delta: i32) {
     let (mut year, mut month) = (current.get().year(), current.get().month() as i32 + delta);
     while month < 1 {
         month += 12;
@@ -69,7 +69,7 @@ fn shift(panel: &slint::Weak<crate::ControlCenter>, current: &Cell<NaiveDate>, d
     }
 }
 
-fn render(window: &crate::ControlCenter, first: NaiveDate) {
+fn render(window: &crate::StatusBarWindow, first: NaiveDate) {
     let adapter = window.global::<crate::CalendarAdapter>();
     adapter.set_month_label(
         format!("{} {}", MONTHS[(first.month() - 1) as usize], first.year()).into(),

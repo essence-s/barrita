@@ -19,16 +19,12 @@ const HOVER_DWELL: Duration = Duration::from_millis(120);
 // que dar tiempo a cruzar desde el widget hasta el panel. Corta a propósito:
 // al dejar el hover la reacción tiene que sentirse inmediata.
 const LEAVE_GRACE: Duration = Duration::from_millis(130);
-// Mostrar el surface y recién después marcar is-open: la animación arranca
-// desde arriba en vez de aparecer ya abierta.
-const SHOW_DELAY: Duration = Duration::from_millis(16);
-// Igual al `animate y` de salida del .slint (130ms): ocultar cuando
-// terminó de subir.
+// Igual al `animate y` de salida del .slint (130ms): sacar la placa de la
+// input region cuando terminó de subir.
 const HIDE_DELAY: Duration = Duration::from_millis(140);
 
 thread_local! {
     static HIDE_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
-    static OPEN_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
     static HOVER_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
     static RESIZE_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
 }
@@ -51,22 +47,28 @@ fn start(
 
 struct Panel {
     open: Cell<bool>,
-    visible: Cell<bool>,
-    handler: WinHandle,
+    // La surface es la de la barra: barra y panel comparten vidrio y blur, y
+    // también la input region (cuerpo de la barra + rectángulo de la placa).
+    surface: WinHandle,
+    // Último tamaño objetivo de la placa: lo manda el .slint por
+    // `request-resize`, porque la placa ya no es la raíz de una ventana.
+    target: Cell<(i32, i32)>,
+    // Rectángulo de placa que está sumado hoy al input region de la surface.
+    plate_rect: Cell<Option<(i32, i32, i32, i32)>>,
     // Backdrop que captura el click de fuera mientras hay una página abierta.
     backdrop: WinHandle,
     backdrop_visible: Cell<bool>,
     // Último hueco recortado al backdrop (rect de la placa, en coordenadas
     // de pantalla) para poder taparlo antes de abrir el nuevo.
     backdrop_hole: Cell<(i32, i32, i32, i32)>,
-    weak: slint::Weak<crate::ControlCenter>,
+    weak: slint::Weak<crate::StatusBarWindow>,
     bluetooth: BluetoothHandle,
     wifi: WifiHandle,
 }
 
 impl Panel {
-    /// Los globals son por-window: `is-open` va a la instancia del panel,
-    /// que es la que anima el contenido.
+    /// Los globals son por-window y ahora hay una sola ventana: `is-open` va
+    /// a la instancia de la barra, que es la que dibuja el panel.
     fn set_open(&self, value: bool) {
         if let Some(window) = self.weak.upgrade() {
             window
@@ -75,7 +77,7 @@ impl Panel {
         }
     }
 
-    /// `picker` también vive en la instancia del panel. Abrir o cerrar una
+    /// `picker` vive en la misma ventana que la barra. Abrir o cerrar una
     /// página enciende el backdrop del click fuera: el dashboard se sigue
     /// cerrando por hover, las páginas no.
     fn set_picker(&self, name: &str) {
@@ -102,10 +104,11 @@ impl Panel {
         })
     }
 
-    /// Solo con el panel visible: el backdrop va en la capa Top y el panel en
-    /// Overlay, así el click sobre la placa llega al panel y el resto acá.
+    /// Solo con el panel abierto: el backdrop va en Overlay y la barra (con el
+    /// panel dentro) en Top, así el click sobre la placa llega al panel y el
+    /// resto acá.
     fn show_backdrop(&self) {
-        if !self.visible.get() || self.backdrop_visible.replace(true) {
+        if !self.open.get() || self.backdrop_visible.replace(true) {
             return;
         }
         self.backdrop.show_again();
@@ -118,28 +121,39 @@ impl Panel {
         self.backdrop.hide();
     }
 
-    /// La surface mide siempre `PANEL_WIDTH`x`PANEL_HEIGHT` (redimensionarla
-    /// desmapea el buffer y el puntero pierde el hover). La placa se achica
-    /// animada dentro de la surface y aquí se recorta la input region al
-    /// tamaño objetivo, si no el área transparente se come los clicks.
-    /// También abre el mismo hueco en el backdrop que va encima del panel.
+    /// La placa se achica animada dentro de su región: aquí se recorta la
+    /// input region al tamaño objetivo, si no el área transparente se come
+    /// los clicks. También abre el mismo hueco en el backdrop que va encima
+    /// del panel.
     fn apply_input_region(&self) {
-        let Some(window) = self.weak.upgrade() else {
-            return;
-        };
-        let width = window.get_target_width().round().max(1.0) as i32;
-        let height = window.get_target_height().round().max(1.0) as i32;
-        // La placa va centrada en el surface (`plate-x` en el .slint): misma
-        // cuenta acá, si no el recorte queda corrido media placa y los clicks
-        // sobre la placa caen en el backdrop.
+        let (width, height) = self.target.get();
+        // Placa centrada en su región (`plate-x` en el .slint): misma cuenta
+        // acá, si no el recorte queda corrido media placa.
         let offset_x = (PANEL_WIDTH as i32 - width) / 2;
-        self.handler
-            .subtract_input_region(0, 0, PANEL_WIDTH as i32, PANEL_HEIGHT as i32);
-        self.handler.add_input_region(offset_x, 0, width, height);
 
-        // El backdrop va por encima del panel (Overlay y creado después): se
-        // le recorta la placa para que los clicks del panel la atraviesen y
-        // todo lo demás (barra incluida) caiga en el backdrop y cierre.
+        // Input de la surface: el cuerpo de la barra lo dejó puesto el shell
+        // al arrancar; acá solo se suma o se saca el rectángulo de la placa.
+        // No se vacía la región entera a propósito: cada cambio re-aplica el
+        // layer state y hace commit, y el compositor lo toma como que el
+        // puntero salió de la surface. Slint no re-arma el hover hasta el
+        // próximo movimiento, así que vaciarla al abrir perdía el hover del
+        // widget que acababa de abrir el panel y el panel se cerraba solo.
+        let rect = (PANEL_LEFT + offset_x, PANEL_TOP, width, height);
+        let previous = self.plate_rect.get();
+        let next = if self.open.get() { Some(rect) } else { None };
+        if previous != next {
+            if let Some((x, y, w, h)) = previous {
+                self.surface.subtract_input_region(x, y, w, h);
+            }
+            if let Some((x, y, w, h)) = next {
+                self.surface.add_input_region(x, y, w, h);
+            }
+            self.plate_rect.set(next);
+        }
+
+        // El backdrop va por encima de la barra: se le recorta la placa para
+        // que los clicks del panel la atraviesen y todo lo demás (barra
+        // incluida) caiga en el backdrop y cierre.
         let (old_x, old_y, old_w, old_h) = self.backdrop_hole.get();
         if old_w > 0 && old_h > 0 {
             self.backdrop.add_input_region(old_x, old_y, old_w, old_h);
@@ -168,7 +182,7 @@ impl Panel {
     fn reset_picker(&self) {
         self.bluetooth.set_scan(false);
         self.wifi.cancel_editor();
-        self.handler.remove_focus();
+        self.surface.remove_focus();
         self.set_picker("");
     }
 
@@ -179,15 +193,10 @@ impl Panel {
         stop(&HIDE_TIMER);
         stop(&HOVER_TIMER);
 
-        let me = self.clone();
-        start(&OPEN_TIMER, SHOW_DELAY, move || {
-            // Área interactiva al día antes de mapear: los datos pueden haber
-            // cambiado con el panel oculto.
-            me.apply_input_region();
-            me.handler.show_again();
-            me.visible.set(true);
-            me.set_open(true);
-        });
+        // La surface ya está mapeada (es la de la barra): alcanza con sumar la
+        // placa al input y encender `is-open`, que dispara la animación.
+        self.apply_input_region();
+        self.set_open(true);
     }
 
     fn close(self: &Rc<Self>) {
@@ -195,17 +204,17 @@ impl Panel {
             return;
         }
         stop(&HOVER_TIMER);
-        stop(&OPEN_TIMER);
         self.hide_backdrop();
         self.reset_picker();
         self.set_open(false);
 
-        // Si el show todavía no ocurrió, no hay surface que ocultar.
-        if !self.visible.replace(false) {
-            return;
-        }
+        // Sacar la placa del input region recién cuando terminó de subir: si
+        // se saca antes, el puntero que está sobre el panel queda fuera de la
+        // surface y Slint pierde el hover a mitad de la animación.
         let me = self.clone();
-        start(&HIDE_TIMER, HIDE_DELAY, move || me.handler.hide());
+        start(&HIDE_TIMER, HIDE_DELAY, move || {
+            me.apply_input_region();
+        });
     }
 
     fn toggle(self: &Rc<Self>) {
@@ -249,8 +258,7 @@ pub struct ControlCenterController;
 impl ControlCenterController {
     pub fn connect(
         window: &crate::StatusBarWindow,
-        ctrl_weak: slint::Weak<crate::ControlCenter>,
-        ctrl_handler: WinHandle,
+        bar_handler: WinHandle,
         backdrop_handler: WinHandle,
         backdrop_weak: slint::Weak<crate::ControlCenterBackdrop>,
         bluetooth: BluetoothHandle,
@@ -261,12 +269,13 @@ impl ControlCenterController {
 
         let panel = Rc::new(Panel {
             open: Cell::new(false),
-            visible: Cell::new(false),
-            handler: ctrl_handler,
+            surface: bar_handler,
+            target: Cell::new((PANEL_WIDTH as i32, PANEL_HEIGHT as i32)),
+            plate_rect: Cell::new(None),
             backdrop: backdrop_handler,
             backdrop_visible: Cell::new(false),
             backdrop_hole: Cell::new((0, 0, 0, 0)),
-            weak: ctrl_weak.clone(),
+            weak: window.as_weak(),
             bluetooth,
             wifi,
         });
@@ -292,46 +301,47 @@ impl ControlCenterController {
         let p = panel.clone();
         media.on_hover_leave(move || p.schedule_close());
 
-        // Los callbacks que dispara el panel se registran en la instancia del
-        // panel: un global es por-window, el de la barra nunca los recibe.
-        let p = panel;
-        if let Some(ctrl) = ctrl_weak.upgrade() {
-            let adapter = ctrl.global::<crate::ControlCenterAdapter>();
+        // Panel y barra son la misma ventana: los callbacks del panel se
+        // registran en este mismo global.
+        let p = panel.clone();
+        adapter.on_panel_hover(move |inside: bool| {
+            if inside {
+                p.keep_open();
+            } else {
+                p.schedule_close();
+            }
+        });
 
-            let panel = p.clone();
-            adapter.on_panel_hover(move |inside: bool| {
-                if inside {
-                    panel.keep_open();
-                } else {
-                    panel.schedule_close();
-                }
-            });
+        let p = panel.clone();
+        adapter.on_open_picker(move |name: slint::SharedString| {
+            p.set_picker(name.as_str());
+            match name.as_str() {
+                "bluetooth" => p.bluetooth.set_scan(true),
+                // La lista de redes viene de la caché de NM: se pide un
+                // escaneo fresco al entrar.
+                "wifi" => p.wifi.page_opened(),
+                _ => {}
+            }
+        });
 
-            let panel = p.clone();
-            adapter.on_open_picker(move |name: slint::SharedString| {
-                panel.set_picker(name.as_str());
-                match name.as_str() {
-                    "bluetooth" => panel.bluetooth.set_scan(true),
-                    // La lista de redes viene de la caché de NM: se pide un
-                    // escaneo fresco al entrar.
-                    "wifi" => panel.wifi.page_opened(),
-                    _ => {}
-                }
-            });
+        let p = panel.clone();
+        adapter.on_close_picker(move || p.reset_picker());
 
-            let panel = p.clone();
-            adapter.on_close_picker(move || panel.reset_picker());
+        // Click en el aire que deja la placa dentro de su región (mismo
+        // cierre que el backdrop).
+        let p = panel.clone();
+        adapter.on_dismiss(move || {
+            log::debug!("[control-center] click fuera de la placa (en el panel)");
+            p.close();
+        });
 
-            // Click en el aire que deja la placa dentro del surface (mismo
-            // cierre que el backdrop).
-            let panel = p.clone();
-            adapter.on_dismiss(move || {
-                log::debug!("[control-center] click fuera de la placa (en el panel)");
-                panel.close();
-            });
-
-            let panel = p.clone();
-            adapter.on_request_resize(move || panel.schedule_resize());
-        }
+        let p = panel.clone();
+        adapter.on_request_resize(move |width: f32, height: f32| {
+            p.target.set((
+                width.round().max(1.0) as i32,
+                height.round().max(1.0) as i32,
+            ));
+            p.schedule_resize();
+        });
     }
 }

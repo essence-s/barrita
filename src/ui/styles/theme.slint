@@ -29,7 +29,9 @@ export global Theme {
     // Surface hierarchy (de menor a mayor elevación)
     in-out property <color> surface: #161616f4;
     // Placa de la barra: translúcida para que Hyprland difumine lo de atrás
-    // (layerrule "barrita"). Las cápsulas van encima de esta placa.
+    // (layerrule "barrita"). Las cápsulas van encima de esta placa. La placa
+    // del control center usa este mismo token dentro de esta misma surface,
+    // así las dos piezas comparten un solo muestreo de blur.
     in-out property <color> bar-surface: #0f0f14a3;
     // Cápsula (pill) de cada grupo de widgets, estilo surface-container de M3.
     in-out property <color> bar-item-surface: #ffffff12;

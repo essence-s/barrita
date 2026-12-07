@@ -1,7 +1,8 @@
 export global ControlCenterAdapter {
     in-out property <bool> is-open: false;
-    // "" = dashboard; "bluetooth" = página de dispositivos. Vive en la
-    // instancia del panel (los globals son por-window).
+    // "" = dashboard; "bluetooth" = página de dispositivos. El panel se
+    // dibuja dentro de la ventana de la barra, así que este global es el de
+    // esa ventana.
     in-out property <string> picker: "";
     callback toggle-control-center();
     // Hover dentro del panel: cancela el cierre pendiente por hover.
@@ -12,6 +13,8 @@ export global ControlCenterAdapter {
     // control_center.slint): mismo cierre que un click fuera.
     callback dismiss();
     // Cambió el tamaño objetivo de la placa (página abierta o sus datos):
-    // Rust recorta la input region a esa medida, la surface no se toca.
-    callback request-resize();
+    // Rust recorta la input region a esa medida, la surface no se toca. El
+    // tamaño viaja por acá porque la placa ya no es la raíz de una ventana y
+    // Rust no puede leer sus propiedades.
+    callback request-resize(length, length);
 }
