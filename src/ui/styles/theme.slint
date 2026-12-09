@@ -39,6 +39,11 @@ export global Theme {
     in-out property <color> bar-item-hover: #ffffff28;
     // Divisor interno de una cápsula (hora | fecha). No es borde de cápsula.
     in-out property <color> bar-item-divider: #ffffff26;
+    // Contenedor del control center: mismo overlay blanco que la barra pero
+    // más tenue que una cápsula, para que la placa se siga viendo detrás en
+    // vez de quedar tapada por un gris opaco. Los elementos que van encima
+    // usan `bar-item-surface`, así el panel y la barra son la misma familia.
+    in-out property <color> panel-surface: #ffffff0a;
     in-out property <color> on-surface: #e6e6e6;
     // Texto secundario casi blanco: apenas un tono por debajo de on-surface.
     in-out property <color> on-surface-soft: #d4d4d4;

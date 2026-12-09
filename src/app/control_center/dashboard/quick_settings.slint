@@ -6,7 +6,7 @@ import { ControlCenterAdapter } from "../adapter.slint";
 export component QuickSettings {
     Rectangle {
         border-radius: 12px;
-        background: Theme.surface-container-high;
+        background: Theme.panel-surface;
 
         HorizontalLayout {
             alignment: center;
@@ -18,7 +18,7 @@ export component QuickSettings {
                 width: 48px;
                 height: 48px;
                 border-radius: 12px;
-                background: WifiAdapter.enabled ? Theme.primary : Theme.surface-container;
+                background: WifiAdapter.enabled ? Theme.primary : Theme.bar-item-surface;
 
                 Text {
                     text: WifiAdapter.enabled ? "wifi" : "wifi_off";
@@ -43,7 +43,7 @@ export component QuickSettings {
                 width: 48px;
                 height: 48px;
                 border-radius: 12px;
-                background: BluetoothAdapter.powered ? Theme.primary : Theme.surface-container;
+                background: BluetoothAdapter.powered ? Theme.primary : Theme.bar-item-surface;
 
                 Text {
                     text: BluetoothAdapter.powered ? "bluetooth" : "bluetooth_disabled";
@@ -65,7 +65,7 @@ export component QuickSettings {
                 width: 48px;
                 height: 48px;
                 border-radius: 12px;
-                background: Theme.surface-container;
+                background: Theme.bar-item-surface;
                 Text {
                     text: "dark_mode";
                     font-family: Theme.icon-font-family;
@@ -80,7 +80,7 @@ export component QuickSettings {
                 width: 48px;
                 height: 48px;
                 border-radius: 12px;
-                background: Theme.surface-container;
+                background: Theme.bar-item-surface;
                 Text {
                     text: "local_cafe";
                     font-family: Theme.icon-font-family;
