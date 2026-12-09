@@ -50,10 +50,10 @@ export component BatteryWidget {
                     text: "\{BatteryAdapter.level}";
                     color: #ffffff;
                     font-family: Theme.font-family;
-                    font-size: 9px;
+                    font-size: 10px;
                     font-weight: 600;
                     horizontal-alignment: center;
-                    vertical-alignment: center;
+                    // vertical-alignment: center;
                 }
 
                 // Nivel: crece desde la izquierda y lo recorta la forma
@@ -68,23 +68,16 @@ export component BatteryWidget {
 
                 // Número sobre el nivel, recortado al ancho lleno para que el
                 // texto cambie de color justo donde termina el relleno.
-                Rectangle {
-                    width: root.fill-w;
+                Text {
+                    width: root.body-w;
                     height: 100%;
-                    background: transparent;
-                    clip: true;
-
-                    Text {
-                        width: root.body-w;
-                        height: 100%;
-                        text: "\{BatteryAdapter.level}";
-                        color: root.fill-text-color;
-                        font-family: Theme.font-family;
-                        font-size: 9px;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
+                    text: "\{BatteryAdapter.level}";
+                    color: root.fill-text-color;
+                    font-family: Theme.font-family;
+                    font-size: 10px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    // vertical-alignment: center;
                 }
             }
 
