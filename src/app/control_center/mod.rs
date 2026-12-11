@@ -197,6 +197,10 @@ impl Panel {
         // placa al input y encender `is-open`, que dispara la animación.
         self.apply_input_region();
         self.set_open(true);
+
+        // El filtro de luz se puede cambiar desde un atajo de Hyprland: el
+        // tile se resincroniza cada vez que se abre el panel.
+        crate::app::nightlight::refresh(self.weak.clone());
     }
 
     fn close(self: &Rc<Self>) {

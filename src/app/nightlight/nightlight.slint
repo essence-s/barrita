@@ -1,0 +1,8 @@
+// Filtro de luz cálida del compositor (hyprsunset). No tiene página propia:
+// el estado vive acá y lo pinta el tile de quick settings. El controller
+// habla con el socket IPC del daemon.
+export global NightlightAdapter {
+    // `true` = filtro aplicado (matriz cálida); `false` = matriz identidad.
+    in-out property <bool> enabled: false;
+    callback toggle();
+}

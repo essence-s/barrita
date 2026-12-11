@@ -7,6 +7,7 @@ use crate::app::colorize::ColorizeController;
 use crate::app::control_center::{CalendarController, ControlCenterController};
 use crate::app::media::MediaController;
 use crate::app::network::NetworkController;
+use crate::app::nightlight::NightlightController;
 use crate::app::notification::NotificationController;
 use crate::app::osd::OsdController;
 use crate::app::screenshot::ScreenshotController;
@@ -48,6 +49,8 @@ pub fn connect_all(ios: &Ios) {
     // global de media (carátula y controles).
     MediaController::connect(ios.bar);
     NetworkController::connect(ios.bar);
+    // Filtro de luz cálida: solo estado + toggle, sin página propia.
+    NightlightController::connect(ios.bar);
     NotificationController::connect(ios.notif.handle.clone(), ios.notif.ui.clone());
     OsdController::connect(ios.osd.handle.clone(), ios.osd.ui.clone(), ios.config.clone());
     ScreenshotController::connect(ios.bar);

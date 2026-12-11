@@ -1,6 +1,7 @@
 import { Theme } from "../../../ui/styles/theme.slint";
 import { BluetoothAdapter } from "../../bluetooth/bluetooth.slint";
 import { WifiAdapter } from "../../wifi/wifi.slint";
+import { NightlightAdapter } from "../../nightlight/nightlight.slint";
 import { ControlCenterAdapter } from "../adapter.slint";
 
 export component QuickSettings {
@@ -61,18 +62,27 @@ export component QuickSettings {
                 }
             }
 
+            // Filtro de luz cálida: alterna hyprsunset entre 3950K y la matriz
+            // identidad desde su socket IPC (ver src/app/nightlight/mod.rs).
             Rectangle {
                 width: 48px;
                 height: 48px;
                 border-radius: 12px;
-                background: Theme.bar-item-surface;
+                background: NightlightAdapter.enabled ? Theme.primary : Theme.bar-item-surface;
+
                 Text {
-                    text: "dark_mode";
+                    text: "nightlight";
                     font-family: Theme.icon-font-family;
                     font-size: 20px;
-                    color: #666666;
+                    color: NightlightAdapter.enabled ? #1a1a1a : #666666;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+                }
+
+                TouchArea {
+                    clicked => {
+                        NightlightAdapter.toggle();
+                    }
                 }
             }
 
