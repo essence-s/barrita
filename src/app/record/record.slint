@@ -1,0 +1,85 @@
+import { Theme } from "../../ui/styles/theme.slint";
+
+export struct RecordMenuItem {
+    id: int,
+    label: string,
+    enabled: bool,
+    is-separator: bool,
+    is-checked: bool,
+}
+
+// Estado de la grabación y del menú flotante. Los globals son por ventana:
+// el controller escribe `recording`/`paused` en la barra y `menu-items` en la
+// ventana del popup.
+export global RecordAdapter {
+    in-out property <bool> recording: false;
+    in-out property <bool> paused: false;
+    in-out property <[RecordMenuItem]> menu-items: [];
+    // icon-x e icon-width: posición y ancho del botón en coordenadas de ventana
+    // (la barra empieza en x=0), para colocar el menú debajo de él.
+    callback menu-requested(length, length);
+    callback menu-item-selected(int);
+}
+
+export component RecordWidget inherits Rectangle {
+    width: Theme.capsule-height;
+    height: Theme.capsule-height;
+    background: transparent;
+
+    private property <bool> recording: RecordAdapter.recording;
+    private property <bool> paused: RecordAdapter.paused;
+
+    // Botón circular dentro de la cápsula compartida: contenedor tonal
+    // cuando graba (rojo o ámbar en pausa) y state layer al hover/pulsar.
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: Theme.capsule-radius;
+        background: recording
+            ? (paused ? #f9e2af29 : #ff5c5c29)
+            : (touch_area.pressed
+                ? Theme.bar-item-pressed
+                : (touch_area.has-hover ? Theme.bar-item-hover : transparent));
+        animate background {
+            duration: 140ms;
+            easing: ease-out;
+        }
+    }
+
+    // Punto de grabación: círculo pequeño (8px) centrado exactamente en el
+    // botón, sin borde ni anillo alrededor.
+    Rectangle {
+        visible: recording && !paused;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: #ff6b6b;
+    }
+
+    // En reposo: anillo con punto (icono anterior). En pausa: icono de pausa.
+    // Texto ocupando todo el botón para que quede centrado horizontal y
+    // verticalmente, sin depender de layouts anidados.
+    Text {
+        visible: !recording || paused;
+        width: 100%;
+        height: 100%;
+        text: paused ? "pause" : "radio_button_checked";
+        font-family: Theme.icon-font-family;
+        font-size: 16px;
+        color: paused ? Theme.warning : Theme.on-surface;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        animate color {
+            duration: 140ms;
+            easing: ease-out;
+        }
+    }
+
+    touch_area := TouchArea {
+        clicked => {
+            RecordAdapter.menu-requested(self.absolute-position.x, self.width);
+        }
+    }
+}

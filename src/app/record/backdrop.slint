@@ -1,0 +1,24 @@
+// Backdrop del menú de grabación: surface invisible que cubre la pantalla
+// menos la barra y solo escucha el click de fuera para cerrar el menú.
+// Mismo patrón que el backdrop del tray (alfa mínimo para que Hyprland no se
+// salte la superficie).
+import { ScreenInfo } from "../../ui/screen.slint";
+
+export global RecordBackdropAdapter {
+    callback clicked;
+}
+
+export component RecordBackdrop inherits Window {
+    no-frame: true;
+    background: transparent;
+    width: ScreenInfo.width;
+    height: 800px;
+
+    Rectangle {
+        background: #00000001;
+
+        TouchArea {
+            clicked => { RecordBackdropAdapter.clicked(); }
+        }
+    }
+}

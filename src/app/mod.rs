@@ -10,5 +10,6 @@ pub mod media;
 pub mod nightlight;
 pub mod notification;
 pub mod osd;
+pub mod record;
 pub mod tray;
 pub mod wifi;

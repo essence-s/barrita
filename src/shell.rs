@@ -7,8 +7,8 @@
 
 use crate::config::Config;
 use crate::{
-    ControlCenterBackdrop, Dock, DockHotspot, NotificationPopup, OsdPopup, StatusBarWindow,
-    TrayBackdrop, TrayPopup,
+    ControlCenterBackdrop, Dock, DockHotspot, NotificationPopup, OsdPopup, RecordBackdrop,
+    RecordPopup, StatusBarWindow, TrayBackdrop, TrayPopup,
 };
 use slint::ComponentHandle;
 use slint_layer_shell::layer_properties::{LayerAnchor, LayerType, WindowConf};
@@ -41,8 +41,10 @@ slint_layer_shell::shell! {
         osd: OsdPopup = "osd-popup" => osd_conf(),
         dock: Dock = "dock" => dock_conf(),
         hotspot: DockHotspot = "dock-hotspot" => hotspot_conf(),
+        record_popup: RecordPopup = "record-popup" => record_popup_conf(),
+        record_backdrop: RecordBackdrop = "record-backdrop" => record_backdrop_conf(),
     }
-    hidden: [tray, backdrop, cc_backdrop, notif, osd]
+    hidden: [tray, backdrop, cc_backdrop, notif, osd, record_popup, record_backdrop]
 }
 
 impl Shell {
@@ -149,6 +151,34 @@ fn backdrop_conf() -> WindowConf {
         .unwrap()
 }
 
+// Menú de grabación: el botón vive en la izquierda, así que el menú se ancla
+// arriba-izquierda (x por margen izquierdo, alto por `set_size` al abrirlo).
+fn record_popup_conf() -> WindowConf {
+    WindowConf::builder()
+        .width(260_u32)
+        .height(200_u32)
+        .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT)
+        .margins(34, 0, 0, 0)
+        .exclusive_zone(-1)
+        .layer_type(LayerType::Overlay)
+        .build()
+        .unwrap()
+}
+
+// Backdrop del menú de grabación: cubre todo menos la barra y solo existe
+// mientras el menú está abierto (cierra con click fuera).
+fn record_backdrop_conf() -> WindowConf {
+    WindowConf::builder()
+        .width(screen_width())
+        .height(800_u32)
+        .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
+        .margins(34, 0, 0, 0)
+        .exclusive_zone(-1)
+        .layer_type(LayerType::Top)
+        .build()
+        .unwrap()
+}
+
 fn notif_conf() -> WindowConf {
     WindowConf::builder()
         .width(300_u32)
@@ -237,6 +267,8 @@ pub struct Ios<'a> {
     pub backdrop: Surface<TrayBackdrop>,
     pub notif: Surface<NotificationPopup>,
     pub osd: Surface<OsdPopup>,
+    pub record_popup: Surface<RecordPopup>,
+    pub record_backdrop: Surface<RecordBackdrop>,
     pub config: Arc<Config>,
 }
 
@@ -256,6 +288,8 @@ impl<'a> Ios<'a> {
             backdrop: Surface::new(&shell.backdrop, shell.backdrop.get_handler()),
             notif: Surface::new(&shell.notif, shell.notif.get_handler()),
             osd: Surface::new(&shell.osd, shell.osd.get_handler()),
+            record_popup: Surface::new(&shell.record_popup, shell.record_popup.get_handler()),
+            record_backdrop: Surface::new(&shell.record_backdrop, shell.record_backdrop.get_handler()),
             config,
         }
     }

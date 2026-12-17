@@ -1,0 +1,81 @@
+import { Theme } from "../../ui/styles/theme.slint";
+import { RecordAdapter } from "record.slint";
+
+export component RecordPopup inherits Window {
+    in-out property <int> render-trigger;
+    // Alto del menú para los items actuales (lo fija RecordController con el
+    // mismo cálculo que este VerticalLayout). El surface mide justo esto.
+    in-out property <length> menu-height: 200px;
+    no-frame: true;
+    background: transparent;
+    // La posición la fija el margen del layer surface (WinHandle::set_margins
+    // desde RecordController).
+    width: 260px;
+    height: menu-height;
+
+    Rectangle {
+        // Ancla explícita arriba: Slint centra verticalmente un root de alto
+        // fijo cuando es menor que la ventana (mismo motivo que tray popup).
+        y: 0px;
+        width: 260px;
+        height: 100%;
+        background: Theme.surface-container-high;
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: Theme.outline-variant;
+        opacity: render-trigger == 0 ? 0.999 : 1.0;
+
+        VerticalLayout {
+            padding: 4px;
+            spacing: 2px;
+
+            for item in RecordAdapter.menu-items: Rectangle {
+                height: item.is-separator ? 1px : 28px;
+                background: ta.has-hover && !item.is-separator && item.enabled ? Theme.surface-container-highest : item.is-separator ? Theme.outline-variant : transparent;
+                border-radius: 8px;
+
+                Rectangle {
+                    visible: item.is-separator;
+                    height: 1px;
+                    background: Theme.outline-variant;
+                }
+
+                HorizontalLayout {
+                    visible: !item.is-separator;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    alignment: start;
+                    spacing: 6px;
+
+                    Rectangle {
+                        width: 16px;
+                        height: 16px;
+                        visible: item.is-checked;
+                        Text {
+                            text: "✓";
+                            color: Theme.primary;
+                            font-size: 12px;
+                        }
+                    }
+
+                    Text {
+                        text: item.label;
+                        color: item.enabled ? Theme.on-surface : Theme.on-surface-variant;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                }
+
+                ta := TouchArea {
+                    visible: !item.is-separator;
+                    enabled: item.enabled;
+                    clicked => {
+                        RecordAdapter.menu-item-selected(item.id);
+                    }
+                }
+            }
+        }
+    }
+}

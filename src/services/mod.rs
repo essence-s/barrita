@@ -10,4 +10,5 @@
 pub mod bluetooth;
 pub mod network;
 pub mod publisher;
+pub mod record;
 pub mod wifi;

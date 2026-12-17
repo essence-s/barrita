@@ -12,7 +12,9 @@ export component ColorizeWidget {
             width: Theme.capsule-height;
             height: Theme.capsule-height;
             border-radius: Theme.capsule-radius;
-            background: touch_area.has-hover ? Theme.bar-item-hover : Theme.bar-item-surface;
+            background: touch_area.pressed
+                ? Theme.bar-item-pressed
+                : (touch_area.has-hover ? Theme.bar-item-hover : transparent);
             animate background {
                 duration: 120ms;
                 easing: ease-out;

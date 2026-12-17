@@ -9,6 +9,7 @@ use crate::app::network::NetworkController;
 use crate::app::nightlight::NightlightController;
 use crate::app::notification::NotificationController;
 use crate::app::osd::OsdController;
+use crate::app::record::RecordController;
 use crate::app::tray::TrayController;
 use crate::app::wifi::WifiController;
 use crate::app::workspaces::WorkspacesController;
@@ -63,6 +64,13 @@ pub fn connect_all(ios: &Ios) {
     NightlightController::connect(ios.bar);
     NotificationController::connect(ios.notif.handle.clone(), ios.notif.ui.clone());
     OsdController::connect(ios.osd.handle.clone(), ios.osd.ui.clone(), ios.config.clone());
+    RecordController::connect(
+        ios.bar,
+        ios.record_popup.handle.clone(),
+        ios.record_popup.ui.clone(),
+        ios.record_backdrop.handle.clone(),
+        ios.record_backdrop.ui.clone(),
+    );
     TrayController::connect(
         ios.bar,
         ios.tray.handle.clone(),

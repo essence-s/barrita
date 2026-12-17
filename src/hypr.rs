@@ -74,12 +74,7 @@ pub fn active_workspace() -> Result<ActiveWorkspace, String> {
 }
 
 pub fn active_window_address() -> Option<String> {
-    #[derive(Deserialize)]
-    struct ActiveWindow {
-        #[serde(default)]
-        address: String,
-    }
-    let w: ActiveWindow = query("activewindow").ok()?;
+    let w: Client = query("activewindow").ok()?;
     (!w.address.is_empty()).then_some(w.address)
 }
 

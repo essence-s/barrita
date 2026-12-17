@@ -7,6 +7,7 @@ import { WorkspacesWidget } from "../app/workspaces/workspaces.slint";
 import { ColorizeWidget } from "../app/colorize/colorize.slint";
 import { MediaWidget } from "../app/media/media.slint";
 import { TrayWidget } from "../app/tray/tray.slint";
+import { RecordWidget } from "../app/record/record.slint";
 import { LogoWidget } from "../app/logo/logo.slint";
 import { ControlCenterPanel } from "../app/control_center/control_center.slint";
 import { ScreenInfo } from "screen.slint";
@@ -344,7 +345,31 @@ export component StatusBarWindow inherits Window {
 
                 WorkspacesWidget { }
 
-                ColorizeWidget { }
+                // Botones de acción agrupados en una sola cápsula (estilo
+                // Material/Samsung): dos círculos con state layer propio y
+                // un divisor fino entre ellos.
+                Rectangle {
+                    height: Theme.capsule-height;
+                    border-radius: Theme.capsule-radius;
+                    background: Theme.bar-item-surface;
+
+                    HorizontalLayout {
+                        height: 100%;
+                        alignment: center;
+                        cross-axis-alignment: center;
+                        spacing: 0;
+
+                        ColorizeWidget { }
+
+                        Rectangle {
+                            width: 1px;
+                            height: 14px;
+                            background: Theme.bar-item-divider;
+                        }
+
+                        RecordWidget { }
+                    }
+                }
             }
 
             MediaWidget {
