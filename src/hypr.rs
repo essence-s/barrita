@@ -96,6 +96,30 @@ fn socket_path() -> Option<PathBuf> {
         .find(|p| p.exists())
 }
 
+/// Lee `socket2` en bloque y entrega cada `evento>>datos`. Nunca devuelve
+/// error por un evento desconocido: el ciclo sigue.
+pub fn listen<F: FnMut(&str, &str)>(mut on_event: F) -> std::io::Result<()> {
+    let path = socket_path().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "socket2 de Hyprland no encontrado",
+        )
+    })?;
+    let stream = std::os::unix::net::UnixStream::connect(path)?;
+    let mut reader = BufReader::new(stream);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if reader.read_line(&mut line)? == 0 {
+            break;
+        }
+        if let Some((event, data)) = line.trim_end().split_once(">>") {
+            on_event(event, data);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,28 +153,4 @@ mod tests {
         assert_eq!(workspaces[1].id, Some(2));
         assert_eq!(workspaces[1].windows, 3);
     }
-}
-
-/// Lee `socket2` en bloque y entrega cada `evento>>datos`. Nunca devuelve
-/// error por un evento desconocido: el ciclo sigue.
-pub fn listen<F: FnMut(&str, &str)>(mut on_event: F) -> std::io::Result<()> {
-    let path = socket_path().ok_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "socket2 de Hyprland no encontrado",
-        )
-    })?;
-    let stream = std::os::unix::net::UnixStream::connect(path)?;
-    let mut reader = BufReader::new(stream);
-    let mut line = String::new();
-    loop {
-        line.clear();
-        if reader.read_line(&mut line)? == 0 {
-            break;
-        }
-        if let Some((event, data)) = line.trim_end().split_once(">>") {
-            on_event(event, data);
-        }
-    }
-    Ok(())
 }

@@ -1,4 +1,5 @@
 import { DockAdapter } from "dock.slint";
+import { ScreenInfo } from "../../ui/screen.slint";
 
 // Franja invisible al borde inferior que despierta el dock.
 // Alfa 1%: invisible pero con hit-testing (con 0.0 el compositor
@@ -8,7 +9,7 @@ export component DockHotspot inherits Window {
     title: "DockHotspot";
     no-frame: true;
     background: transparent;
-    width: 1366px;
+    width: ScreenInfo.width;
     height: 4px;
 
     Rectangle {

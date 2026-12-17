@@ -11,6 +11,8 @@
 //
 // Se declara más alta que la pantalla a propósito: lo que sobra queda
 // recortado por el compositor y así cubre cualquier alto de monitor.
+import { ScreenInfo } from "../../ui/screen.slint";
+
 export global ControlCenterBackdropAdapter {
     callback clicked;
 }
@@ -18,7 +20,7 @@ export global ControlCenterBackdropAdapter {
 export component ControlCenterBackdrop inherits Window {
     no-frame: true;
     background: transparent;
-    width: 1366px;
+    width: ScreenInfo.width;
     height: 800px;
 
     Rectangle {

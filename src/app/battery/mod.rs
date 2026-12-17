@@ -23,12 +23,11 @@ fn find_line_power(conn: &Connection) -> Option<String> {
     ];
     for path in &candidates {
         let proxy = conn.with_proxy(UPOWER_SERVICE, *path, Duration::from_secs(3));
-        if let Ok(kind) = proxy.get::<u32>(UPOWER_IFACE, "Type") {
-            if kind == 1 {
+        if let Ok(kind) = proxy.get::<u32>(UPOWER_IFACE, "Type")
+            && kind == 1 {
                 log::info!("[battery] found line_power device at {path}");
                 return Some(path.to_string());
             }
-        }
     }
     None
 }
@@ -140,8 +139,8 @@ impl BatteryController {
                     .expect("[battery] D-Bus disconnected");
 
                 while let Some(_msg) = conn.channel().pop_message() {
-                    if let Some(current) = read_battery(&conn, ac_path.as_deref()) {
-                        if current != last {
+                    if let Some(current) = read_battery(&conn, ac_path.as_deref())
+                        && current != last {
                             if current.charging != last.charging {
                                 if current.charging {
                                     log::info!(
@@ -181,7 +180,6 @@ impl BatteryController {
 
                             publisher.publish(last.clone());
                         }
-                    }
                 }
             }
         });

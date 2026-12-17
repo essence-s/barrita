@@ -14,6 +14,22 @@ use slint::ComponentHandle;
 use slint_layer_shell::layer_properties::{LayerAnchor, LayerType, WindowConf};
 use slint_layer_shell::wayland_adapter::WinHandle;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+// Ancho lógico del monitor (config.display.width). Lo usan las confs de las
+// surfaces, las input regions y la posición del panel; se fija una sola vez
+// en `run()` antes de crear el `Shell`.
+static SCREEN_WIDTH: AtomicU32 = AtomicU32::new(1366);
+
+pub fn set_screen_width(width: i32) {
+    if width > 0 {
+        SCREEN_WIDTH.store(width as u32, Ordering::Relaxed);
+    }
+}
+
+pub fn screen_width() -> u32 {
+    SCREEN_WIDTH.load(Ordering::Relaxed)
+}
 
 slint_layer_shell::shell! {
     pub struct Shell {
@@ -35,9 +51,10 @@ impl Shell {
     /// el control center). ControlCenterController suma el rectángulo de la
     /// placa cuando el panel está abierto.
     pub fn apply_input_regions(&self) {
+        let width = screen_width() as i32;
         self.bar
-            .subtract_input_region(0, 0, 1366, BAR_HEIGHT + PANEL_HEIGHT as i32);
-        self.bar.add_input_region(0, 0, 1366, BAR_HEIGHT as i32);
+            .subtract_input_region(0, 0, width, BAR_HEIGHT + PANEL_HEIGHT as i32);
+        self.bar.add_input_region(0, 0, width, BAR_HEIGHT);
     }
 }
 
@@ -48,7 +65,7 @@ impl Shell {
 // redondeada (transparente).
 fn bar_conf() -> WindowConf {
     WindowConf::builder()
-        .width(1366_u32)
+        .width(screen_width())
         .height((BAR_HEIGHT + PANEL_HEIGHT as i32) as u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
         .exclusive_zone(41)
@@ -68,11 +85,13 @@ pub const BAR_HEIGHT: i32 = 34;
 pub const PANEL_WIDTH: u32 = 800;
 pub const PANEL_HEIGHT: u32 = 420;
 
-// Borde izquierdo del panel en coordenadas de pantalla: la placa crece y se
-// achica desde ese borde, así el puntero que está sobre el tile sigue dentro
-// cuando la página es más angosta. El backdrop recorta la placa en estas
-// coordenadas.
-pub const PANEL_LEFT: i32 = (1366 - PANEL_WIDTH as i32) / 2;
+// Borde izquierdo del panel en coordenadas de pantalla (centrado): la placa
+// crece y se achica desde ese borde, así el puntero que está sobre el tile
+// sigue dentro cuando la página es más angosta. El backdrop recorta la placa
+// en estas coordenadas.
+pub fn panel_left() -> i32 {
+    (screen_width() as i32 - PANEL_WIDTH as i32) / 2
+}
 // Distancia al borde superior: el alto de la barra.
 pub const PANEL_TOP: i32 = BAR_HEIGHT;
 
@@ -85,7 +104,7 @@ pub const PANEL_TOP: i32 = BAR_HEIGHT;
 // la atraviesen.
 fn cc_backdrop_conf() -> WindowConf {
     WindowConf::builder()
-        .width(1366_u32)
+        .width(screen_width())
         .height(800_u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
         .margins(0, 0, 0, 0)
@@ -120,7 +139,7 @@ fn tray_conf() -> WindowConf {
 // barra y lo que sobresale de la pantalla se recorta.
 fn backdrop_conf() -> WindowConf {
     WindowConf::builder()
-        .width(1366_u32)
+        .width(screen_width())
         .height(800_u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
         .margins(34, 0, 0, 0)
@@ -158,7 +177,7 @@ fn osd_conf() -> WindowConf {
 
 fn dock_conf() -> WindowConf {
     WindowConf::builder()
-        .width(1366_u32)
+        .width(screen_width())
         .height(70_u32)
         .anchor_1(LayerAnchor::BOTTOM)
         .margins(0, 0, 6, 0)
@@ -172,7 +191,7 @@ fn dock_conf() -> WindowConf {
 // Ancho de pantalla: sin input no hay hover que la despierte.
 fn hotspot_conf() -> WindowConf {
     WindowConf::builder()
-        .width(1366_u32)
+        .width(screen_width())
         .height(4_u32)
         .anchor_1(LayerAnchor::BOTTOM)
         .margins(0, 0, 0, 0)

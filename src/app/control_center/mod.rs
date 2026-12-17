@@ -4,7 +4,7 @@ pub use calendar::CalendarController;
 
 use crate::app::bluetooth::BluetoothHandle;
 use crate::app::wifi::WifiHandle;
-use crate::shell::{PANEL_HEIGHT, PANEL_LEFT, PANEL_TOP, PANEL_WIDTH};
+use crate::shell::{PANEL_HEIGHT, PANEL_TOP, PANEL_WIDTH, panel_left};
 use slint::ComponentHandle;
 use slint_layer_shell::wayland_adapter::WinHandle;
 use std::cell::{Cell, RefCell};
@@ -138,7 +138,7 @@ impl Panel {
         // puntero salió de la surface. Slint no re-arma el hover hasta el
         // próximo movimiento, así que vaciarla al abrir perdía el hover del
         // widget que acababa de abrir el panel y el panel se cerraba solo.
-        let rect = (PANEL_LEFT + offset_x, PANEL_TOP, width, height);
+        let rect = (panel_left() + offset_x, PANEL_TOP, width, height);
         let previous = self.plate_rect.get();
         let next = if self.open.get() { Some(rect) } else { None };
         if previous != next {
@@ -158,7 +158,7 @@ impl Panel {
         if old_w > 0 && old_h > 0 {
             self.backdrop.add_input_region(old_x, old_y, old_w, old_h);
         }
-        let hole_x = PANEL_LEFT + offset_x;
+        let hole_x = panel_left() + offset_x;
         self.backdrop
             .subtract_input_region(hole_x, PANEL_TOP, width, height);
         self.backdrop_hole.set((hole_x, PANEL_TOP, width, height));

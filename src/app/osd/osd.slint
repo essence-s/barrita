@@ -19,7 +19,7 @@ export component OsdPopup inherits Window {
 
     property <bool> shown: OsdAdapter.visible;
     // Overdrive en segmento `over` (solo volumen); base siempre accent.
-    property <color> fill-color: OsdAdapter.muted ? Theme.on-surface-variant : Theme.accent;
+    property <color> fill-color: OsdAdapter.muted ? Theme.on-surface-variant : Theme.primary;
     // Solo volumen: base 90px + over 16px (90 + 4 + 16 = 110).
     property <bool> is-vol: OsdAdapter.kind == "volume";
 

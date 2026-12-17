@@ -15,9 +15,9 @@ use std::time::Duration;
 // en reposo nada se ejecuta hasta que el compositor empuja un enter.
 const SHOW_DWELL: Duration = Duration::from_millis(50);
 
-// Geometria compartida con dock.slint (ventana 1366x70, padding 7/7/7/8,
-// spacing 4, tope de barra 1100). Si cambian, cambiar ambos lados.
-const WIN_W: i32 = 1366;
+// Geometria compartida con dock.slint (ventana <ancho de pantalla>x70, padding
+// 7/7/7/8, spacing 4, tope de barra 1100). El ancho sale de config.display.
+// Si cambian, cambiar ambos lados.
 const WIN_H: i32 = 70;
 const BAR_CAP: f32 = 1100.0;
 const TILE_MAX: f32 = 40.0;
@@ -74,17 +74,18 @@ fn tile_size_for(count: i32) -> f32 {
 // Clicks solo en la barra: resetea la region y suma el rect util con
 // 2px de margen hacia dentro.
 fn apply_input_for_count(handler: &WinHandle, count: i32) {
+    let win_w = crate::shell::screen_width() as i32;
     if count <= 0 {
-        handler.subtract_input_region(0, 0, WIN_W, WIN_H);
+        handler.subtract_input_region(0, 0, win_w, WIN_H);
         return;
     }
     let t = tile_size_for(count);
     let n = count as f32;
     let w = n * t + (n - 1.0) * TILE_GAP + TILE_PAD_X;
     let h = t + BAR_PAD_TOP + BAR_PAD_BOTTOM;
-    let x0 = ((WIN_W as f32 - w) / 2.0 + 2.0).round() as i32;
+    let x0 = ((win_w as f32 - w) / 2.0 + 2.0).round() as i32;
     let y0 = ((WIN_H as f32 - LAYOUT_PAD_BOTTOM - h) + 2.0).round() as i32;
-    handler.subtract_input_region(0, 0, WIN_W, WIN_H);
+    handler.subtract_input_region(0, 0, win_w, WIN_H);
     handler.add_input_region(x0, y0, (w - 4.0).round() as i32, (h - 4.0).round() as i32);
 }
 
@@ -250,14 +251,14 @@ fn load_svg_file(path: &Path) -> Option<RawIcon> {
 // tiny-skia entrega premultiplicados, el pipeline usa straight.
 fn unpremultiply(data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(data.len());
-    for px in data.chunks_exact(4) {
+    for px in data.as_chunks::<4>().0 {
         let a = px[3] as u32;
         if a == 0 {
             out.extend_from_slice(&[0, 0, 0, 0]);
         } else {
-            out.push(((px[0] as u32 * 255 / a).min(255)) as u8);
-            out.push(((px[1] as u32 * 255 / a).min(255)) as u8);
-            out.push(((px[2] as u32 * 255 / a).min(255)) as u8);
+            out.push(((px[0] as u32 * 255).checked_div(a).unwrap_or(0)).min(255) as u8);
+            out.push(((px[1] as u32 * 255).checked_div(a).unwrap_or(0)).min(255) as u8);
+            out.push(((px[2] as u32 * 255).checked_div(a).unwrap_or(0)).min(255) as u8);
             out.push(px[3]);
         }
     }
@@ -386,7 +387,7 @@ fn build_tiles(
                 app_id,
                 title,
                 icon,
-                active: active_addr.is_some_and(|a| g.iter().any(|c| c.address.to_string() == a)),
+                active: active_addr.is_some_and(|a| g.iter().any(|c| c.address == a)),
             })
         })
         .collect()
@@ -557,12 +558,11 @@ impl DockController {
         let weak = dock.as_weak();
         dock.global::<crate::DockAdapter>().on_tile_clicked(move |v: f32| {
             let idx = v.floor() as usize;
-            if let Some(window) = weak.upgrade() {
-                if let Some(app) = window.global::<crate::DockAdapter>().get_apps().row_data(idx)
+            if let Some(window) = weak.upgrade()
+                && let Some(app) = window.global::<crate::DockAdapter>().get_apps().row_data(idx)
                 {
                     focus_address(app.address.to_string());
                 }
-            }
         });
 
         if std::env::var("HYPRLAND_INSTANCE_SIGNATURE").is_err() {

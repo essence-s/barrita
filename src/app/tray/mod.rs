@@ -62,7 +62,7 @@ thread_local! {
     static MENU_HANDLES: RefCell<Option<(WinHandle, WinHandle)>> = const { RefCell::new(None) };
 }
 
-fn best_icon<'a>(pixmaps: &'a [IconPixmap], target: u32) -> Option<&'a IconPixmap> {
+fn best_icon(pixmaps: &[IconPixmap], target: u32) -> Option<&IconPixmap> {
     pixmaps
         .iter()
         .filter(|p| p.width > 0 && p.height > 0 && !p.pixels.is_empty())

@@ -1,0 +1,6 @@
+// Ancho lógico del monitor (config.display.width). Las ventanas de ancho
+// completo lo leen y Rust lo escribe en cada una: los globals de Slint son
+// por-window.
+export global ScreenInfo {
+    in-out property <length> width: 1366px;
+}

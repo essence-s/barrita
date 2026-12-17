@@ -1,5 +1,6 @@
 // Fondo translucido: el blur lo aplica Hyprland (layerrule "dock").
 import { Theme } from "../../ui/styles/theme.slint";
+import { ScreenInfo } from "../../ui/screen.slint";
 
 export struct DockApp {
     address: string,
@@ -27,7 +28,7 @@ export component Dock inherits Window {
     title: "Dock";
     no-frame: true;
     background: transparent;
-    width: 1366px;
+    width: ScreenInfo.width;
     height: 70px;
 
     // Crece fijo hasta el tope (~1100px de barra), encoge despues.

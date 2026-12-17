@@ -1,4 +1,3 @@
-use crate::app::article::ArticleController;
 use crate::app::battery::BatteryController;
 use crate::app::bluetooth::BluetoothController;
 use crate::app::clock::ClockController;
@@ -10,7 +9,6 @@ use crate::app::network::NetworkController;
 use crate::app::nightlight::NightlightController;
 use crate::app::notification::NotificationController;
 use crate::app::osd::OsdController;
-use crate::app::screenshot::ScreenshotController;
 use crate::app::tray::TrayController;
 use crate::app::wifi::WifiController;
 use crate::app::workspaces::WorkspacesController;
@@ -18,7 +16,19 @@ use crate::shell::Ios;
 use slint::ComponentHandle;
 
 pub fn connect_all(ios: &Ios) {
-    ArticleController::connect(ios.bar);
+    // Ancho configurado en todas las ventanas de ancho completo: los globals
+    // de Slint son por-window.
+    let width = ios.config.display.width as f32;
+    ios.bar.global::<crate::ScreenInfo>().set_width(width);
+    ios.dock.global::<crate::ScreenInfo>().set_width(width);
+    ios.hotspot.global::<crate::ScreenInfo>().set_width(width);
+    if let Some(window) = ios.cc_backdrop.ui.upgrade() {
+        window.global::<crate::ScreenInfo>().set_width(width);
+    }
+    if let Some(window) = ios.backdrop.ui.upgrade() {
+        window.global::<crate::ScreenInfo>().set_width(width);
+    }
+
     BatteryController::connect(ios.bar);
     // El controller de Bluetooth publica en la ventana de la barra (la página
     // de dispositivos vive ahí) y devuelve el canal de acciones al panel.
@@ -53,7 +63,6 @@ pub fn connect_all(ios: &Ios) {
     NightlightController::connect(ios.bar);
     NotificationController::connect(ios.notif.handle.clone(), ios.notif.ui.clone());
     OsdController::connect(ios.osd.handle.clone(), ios.osd.ui.clone(), ios.config.clone());
-    ScreenshotController::connect(ios.bar);
     TrayController::connect(
         ios.bar,
         ios.tray.handle.clone(),
