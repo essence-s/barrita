@@ -22,7 +22,7 @@ export component StatusBarWindow inherits Window {
     // el control center se dibuja dentro de esta misma surface, así las dos
     // piezas comparten un solo vidrio y un solo blur (sin costura entre
     // layer surfaces). Solo 0..bar-height es barra; el resto es panel.
-    height: 454px;
+    height: Theme.bar-height + 420px;
 
     callback media_play_pause();
     callback media_next();

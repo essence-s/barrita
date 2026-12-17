@@ -19,7 +19,7 @@ pub mod popup;
 const MENU_WIDTH: i32 = 200;
 const ICON_WIDTH: i32 = 18;
 // Alto de la barra: el popup cuelga justo debajo de ella.
-const POPUP_TOP: i32 = 34;
+const POPUP_TOP: i32 = 36;
 // Aire mínimo hasta los bordes de la pantalla.
 const SCREEN_GAP: i32 = 4;
 // Alto máximo del menú (~16 filas): `WindowConf` arranca en este alto y

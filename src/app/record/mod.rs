@@ -15,7 +15,7 @@ use std::time::Duration;
 
 const MENU_WIDTH: i32 = 260;
 // Alto de la barra: el popup cuelga justo debajo de ella.
-const POPUP_TOP: i32 = 34;
+const POPUP_TOP: i32 = 36;
 const SCREEN_GAP: i32 = 4;
 const POPUP_MAX_HEIGHT: i32 = 480;
 // Mismas medidas que el VerticalLayout de popup.slint. Si cambia el layout,

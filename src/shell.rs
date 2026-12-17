@@ -60,7 +60,7 @@ impl Shell {
     }
 }
 
-// Alto del surface = cuerpo (34) + franja de las curvas cóncavas (15) + el
+// Alto del surface = cuerpo (36) + franja de las curvas cóncavas (15) + el
 // panel del control center, que vive dentro de esta misma surface para que
 // las dos piezas compartan vidrio y blur. La zona exclusiva deja 7px de
 // aire: las ventanas arrancan ahí y la curva cae sobre su esquina
@@ -70,7 +70,7 @@ fn bar_conf() -> WindowConf {
         .width(screen_width())
         .height((BAR_HEIGHT + PANEL_HEIGHT as i32) as u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
-        .exclusive_zone(41)
+        .exclusive_zone(43)
         .layer_type(LayerType::Top)
         .build()
         .unwrap()
@@ -78,7 +78,7 @@ fn bar_conf() -> WindowConf {
 
 // Alto del cuerpo de la barra. De ahí para abajo, dentro de la misma
 // surface, vive el panel del control center.
-pub const BAR_HEIGHT: i32 = 34;
+pub const BAR_HEIGHT: i32 = 36;
 
 // Tamaño de la región del panel dentro de la surface de la barra (el del
 // dashboard). Las páginas de dispositivos se achican animando la placa
@@ -128,7 +128,7 @@ fn tray_conf() -> WindowConf {
         .width(200_u32)
         .height(200_u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::RIGHT)
-        .margins(34, 0, 0, 0)
+        .margins(36, 0, 0, 0)
         .exclusive_zone(-1)
         .layer_type(LayerType::Overlay)
         .build()
@@ -144,7 +144,7 @@ fn backdrop_conf() -> WindowConf {
         .width(screen_width())
         .height(800_u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
-        .margins(34, 0, 0, 0)
+        .margins(36, 0, 0, 0)
         .exclusive_zone(-1)
         .layer_type(LayerType::Top)
         .build()
@@ -158,7 +158,7 @@ fn record_popup_conf() -> WindowConf {
         .width(260_u32)
         .height(200_u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT)
-        .margins(34, 0, 0, 0)
+        .margins(36, 0, 0, 0)
         .exclusive_zone(-1)
         .layer_type(LayerType::Overlay)
         .build()
@@ -172,7 +172,7 @@ fn record_backdrop_conf() -> WindowConf {
         .width(screen_width())
         .height(800_u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::LEFT | LayerAnchor::RIGHT)
-        .margins(34, 0, 0, 0)
+        .margins(36, 0, 0, 0)
         .exclusive_zone(-1)
         .layer_type(LayerType::Top)
         .build()
@@ -184,7 +184,7 @@ fn notif_conf() -> WindowConf {
         .width(300_u32)
         .height(500_u32)
         .anchor_1(LayerAnchor::TOP | LayerAnchor::RIGHT)
-        .margins(38, 0, 0, 8)
+        .margins(40, 0, 0, 8)
         .exclusive_zone(-1)
         .layer_type(LayerType::Overlay)
         .build()
@@ -198,7 +198,7 @@ fn osd_conf() -> WindowConf {
         .width(190_u32)
         .height(72_u32)
         .anchor_1(LayerAnchor::TOP)
-        .margins(42, 0, 0, 0)
+        .margins(44, 0, 0, 0)
         .exclusive_zone(-1)
         .layer_type(LayerType::Overlay)
         .build()
