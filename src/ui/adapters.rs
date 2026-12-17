@@ -2,7 +2,7 @@ use crate::app::battery::BatteryController;
 use crate::app::bluetooth::BluetoothController;
 use crate::app::clock::ClockController;
 use crate::app::dock::DockController;
-use crate::app::colorize::ColorizeController;
+use crate::app::ocr::OcrController;
 use crate::app::control_center::{CalendarController, ControlCenterController};
 use crate::app::media::MediaController;
 use crate::app::network::NetworkController;
@@ -38,7 +38,7 @@ pub fn connect_all(ios: &Ios) {
     // desde NetworkAdapter (internet real, no radio).
     let wifi = WifiController::connect(ios.bar.as_weak(), ios.bar_handle.clone());
     ClockController::connect(ios.bar);
-    ColorizeController::connect(ios.bar);
+    OcrController::connect(ios.bar);
     DockController::connect(
         ios.dock,
         ios.hotspot,

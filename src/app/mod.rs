@@ -3,7 +3,7 @@ pub mod network;
 pub mod workspaces;
 pub mod battery;
 pub mod clock;
-pub mod colorize;
+pub mod ocr;
 pub mod bluetooth;
 pub mod control_center;
 pub mod media;

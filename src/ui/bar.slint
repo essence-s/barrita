@@ -4,7 +4,7 @@ import { BatteryWidget } from "../app/battery/battery.slint";
 import { NetworkWidget } from "../app/network/network.slint";
 import { BluetoothWidget } from "../app/bluetooth/bluetooth.slint";
 import { WorkspacesWidget } from "../app/workspaces/workspaces.slint";
-import { ColorizeWidget } from "../app/colorize/colorize.slint";
+import { OcrWidget } from "../app/ocr/ocr.slint";
 import { MediaWidget } from "../app/media/media.slint";
 import { TrayWidget } from "../app/tray/tray.slint";
 import { RecordWidget } from "../app/record/record.slint";
@@ -359,7 +359,7 @@ export component StatusBarWindow inherits Window {
                         cross-axis-alignment: center;
                         spacing: 0;
 
-                        ColorizeWidget { }
+                        OcrWidget { }
 
                         Rectangle {
                             width: 1px;

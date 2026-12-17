@@ -1,0 +1,44 @@
+import { Theme } from "../../ui/styles/theme.slint";
+
+export global OcrAdapter {
+    callback ocr-clicked();
+}
+
+export component OcrWidget inherits Rectangle {
+    width: Theme.capsule-height;
+    height: Theme.capsule-height;
+    background: transparent;
+
+    // Botón circular dentro de la cápsula compartida con RecordWidget:
+    // state layer al hover/pulsar.
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: Theme.capsule-radius;
+        background: touch_area.pressed
+            ? Theme.bar-item-pressed
+            : (touch_area.has-hover ? Theme.bar-item-hover : transparent);
+        animate background {
+            duration: 120ms;
+            easing: ease-out;
+        }
+    }
+
+    // Icono SVG propio de OCR (esquinas de escaneo + dos líneas de texto),
+    // trazado simple para que se lea bien a 17px en el botón de 26px.
+    Image {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: 17px;
+        height: 17px;
+        source: @image-url("../../assets/icons/ocr_text.svg");
+        image-fit: contain;
+        colorize: Theme.on-surface;
+    }
+
+    touch_area := TouchArea {
+        clicked => {
+            OcrAdapter.ocr-clicked();
+        }
+    }
+}
