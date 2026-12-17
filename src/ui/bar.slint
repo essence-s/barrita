@@ -38,6 +38,100 @@ export component StatusBarWindow inherits Window {
         // Alto de la placa, no de la ventana: abajo vive el panel.
         height: Theme.bar-height + Theme.bar-taper;
 
+        // Suavizado del filo de las curvas cóncavas. El antialias del `Path`
+        // deja el píxel del borde con ~25% de alfa y Hyprland compone la layer
+        // sobre el blur con ese alfa: ese píxel muestra el wallpaper difuminado
+        // casi sin tinte y se lee como una línea clara de 1px. Estas bandas de
+        // 2px del mismo color, pegadas *por fuera* del arco (centro del arco y
+        // radio menor), meten un escalón intermedio de alfa: el filo pasa a ser
+        // un degradado de 3px, que es lo que el ojo lee como blur.
+        Path {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            // bar-surface a ~30%: un paso entre el arcén y la placa.
+            fill: #ff0000ff;
+
+            property <length> w: parent.width;
+            property <length> body: Theme.bar-height;
+            property <length> taper: Theme.bar-taper;
+
+            MoveTo {
+                x: 0;
+                y: (body + taper) / 1px;
+            }
+
+            // Mismo arco que la placa (borde exterior de la banda).
+            ArcTo {
+                x: taper / 1px;
+                y: body / 1px;
+                radius-x: taper / 1px;
+                radius-y: taper / 1px;
+                large-arc: false;
+                sweep: false;
+            }
+
+            LineTo {
+                x: taper / 1px;
+                y: (body + 2px) / 1px;
+            }
+
+            // Arco interior: mismo centro, 2px menos de radio.
+            ArcTo {
+                x: 2;
+                y: (body + taper) / 1px;
+                radius-x: (taper - 2px) / 1px;
+                radius-y: (taper - 2px) / 1px;
+                large-arc: false;
+                sweep: true;
+            }
+
+            Close { }
+        }
+
+        Path {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            fill: #ff0000ff;
+
+            property <length> w: parent.width;
+            property <length> body: Theme.bar-height;
+            property <length> taper: Theme.bar-taper;
+
+            MoveTo {
+                x: w / 1px;
+                y: (body + taper) / 1px;
+            }
+
+            ArcTo {
+                x: (w - taper) / 1px;
+                y: body / 1px;
+                radius-x: taper / 1px;
+                radius-y: taper / 1px;
+                large-arc: false;
+                sweep: false;
+            }
+
+            LineTo {
+                x: (w - taper) / 1px;
+                y: (body + 2px) / 1px;
+            }
+
+            ArcTo {
+                x: (w - 2px) / 1px;
+                y: (body + taper) / 1px;
+                radius-x: (taper - 2px) / 1px;
+                radius-y: (taper - 2px) / 1px;
+                large-arc: false;
+                sweep: true;
+            }
+
+            Close { }
+        }
+
         Path {
             x: 0;
             y: 0;
