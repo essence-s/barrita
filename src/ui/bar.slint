@@ -41,33 +41,107 @@ export component StatusBarWindow inherits Window {
         // Suavizado del filo de las curvas cóncavas. El antialias del `Path`
         // deja el píxel del borde con ~25% de alfa y Hyprland compone la layer
         // sobre el blur con ese alfa: ese píxel muestra el wallpaper difuminado
-        // casi sin tinte y se lee como una línea clara de 1px. Estas bandas de
-        // 2px del mismo color, pegadas *por fuera* del arco (centro del arco y
-        // radio menor), meten un escalón intermedio de alfa: el filo pasa a ser
-        // un degradado de 3px, que es lo que el ojo lee como blur.
+        // casi sin tinte y se lee como una línea clara de 1px. Estas tres
+        // bandas de 1px van por dentro del arco (mismo centro, radios
+        // taper-3..taper) y suman alfa de a poco: el filo pasa a ser un
+        // degradado de 3px, que es lo que el ojo lee como blur. Cada `Path`
+        // lleva la banda de la izquierda y la de la derecha en un solo fill.
         Path {
             x: 0;
             y: 0;
             width: parent.width;
             height: parent.height;
-            // bar-surface a ~30%: un paso entre el arcén y la placa.
-            fill: #ff0000ff;
+            fill: Theme.bar-edge-soft;
 
             property <length> w: parent.width;
             property <length> body: Theme.bar-height;
             property <length> taper: Theme.bar-taper;
 
+            // Izquierda: radios taper-3 (exterior) a taper-2 (interior).
             MoveTo {
-                x: 0;
+                x: 2px / 1px;
                 y: (body + taper) / 1px;
             }
 
-            // Mismo arco que la placa (borde exterior de la banda).
             ArcTo {
                 x: taper / 1px;
-                y: body / 1px;
-                radius-x: taper / 1px;
-                radius-y: taper / 1px;
+                y: (body + 2px) / 1px;
+                radius-x: (taper - 2px) / 1px;
+                radius-y: (taper - 2px) / 1px;
+                large-arc: false;
+                sweep: false;
+            }
+
+            LineTo {
+                x: taper / 1px;
+                y: (body + 3px) / 1px;
+            }
+
+            ArcTo {
+                x: 3px / 1px;
+                y: (body + taper) / 1px;
+                radius-x: (taper - 3px) / 1px;
+                radius-y: (taper - 3px) / 1px;
+                large-arc: false;
+                sweep: true;
+            }
+
+            Close { }
+
+            // Derecha: espejo de la izquierda.
+            MoveTo {
+                x: (w - 2px) / 1px;
+                y: (body + taper) / 1px;
+            }
+
+            ArcTo {
+                x: (w - taper) / 1px;
+                y: (body + 2px) / 1px;
+                radius-x: (taper - 2px) / 1px;
+                radius-y: (taper - 2px) / 1px;
+                large-arc: false;
+                sweep: false;
+            }
+
+            LineTo {
+                x: (w - taper) / 1px;
+                y: (body + 3px) / 1px;
+            }
+
+            ArcTo {
+                x: (w - 3px) / 1px;
+                y: (body + taper) / 1px;
+                radius-x: (taper - 3px) / 1px;
+                radius-y: (taper - 3px) / 1px;
+                large-arc: false;
+                sweep: true;
+            }
+
+            Close { }
+        }
+
+        Path {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            fill: Theme.bar-edge-mid;
+
+            property <length> w: parent.width;
+            property <length> body: Theme.bar-height;
+            property <length> taper: Theme.bar-taper;
+
+            // Izquierda: radios taper-2 a taper-1.
+            MoveTo {
+                x: 1px / 1px;
+                y: (body + taper) / 1px;
+            }
+
+            ArcTo {
+                x: taper / 1px;
+                y: (body + 1px) / 1px;
+                radius-x: (taper - 1px) / 1px;
+                radius-y: (taper - 1px) / 1px;
                 large-arc: false;
                 sweep: false;
             }
@@ -77,9 +151,39 @@ export component StatusBarWindow inherits Window {
                 y: (body + 2px) / 1px;
             }
 
-            // Arco interior: mismo centro, 2px menos de radio.
             ArcTo {
-                x: 2;
+                x: 2px / 1px;
+                y: (body + taper) / 1px;
+                radius-x: (taper - 2px) / 1px;
+                radius-y: (taper - 2px) / 1px;
+                large-arc: false;
+                sweep: true;
+            }
+
+            Close { }
+
+            // Derecha: espejo de la izquierda.
+            MoveTo {
+                x: (w - 1px) / 1px;
+                y: (body + taper) / 1px;
+            }
+
+            ArcTo {
+                x: (w - taper) / 1px;
+                y: (body + 1px) / 1px;
+                radius-x: (taper - 1px) / 1px;
+                radius-y: (taper - 1px) / 1px;
+                large-arc: false;
+                sweep: false;
+            }
+
+            LineTo {
+                x: (w - taper) / 1px;
+                y: (body + 2px) / 1px;
+            }
+
+            ArcTo {
+                x: (w - 2px) / 1px;
                 y: (body + taper) / 1px;
                 radius-x: (taper - 2px) / 1px;
                 radius-y: (taper - 2px) / 1px;
@@ -95,12 +199,44 @@ export component StatusBarWindow inherits Window {
             y: 0;
             width: parent.width;
             height: parent.height;
-            fill: #ff0000ff;
+            fill: Theme.bar-edge-strong;
 
             property <length> w: parent.width;
             property <length> body: Theme.bar-height;
             property <length> taper: Theme.bar-taper;
 
+            // Izquierda: radios taper-1 a taper (pegada a la placa).
+            MoveTo {
+                x: 0;
+                y: (body + taper) / 1px;
+            }
+
+            ArcTo {
+                x: taper / 1px;
+                y: body / 1px;
+                radius-x: taper / 1px;
+                radius-y: taper / 1px;
+                large-arc: false;
+                sweep: false;
+            }
+
+            LineTo {
+                x: taper / 1px;
+                y: (body + 1px) / 1px;
+            }
+
+            ArcTo {
+                x: 1px / 1px;
+                y: (body + taper) / 1px;
+                radius-x: (taper - 1px) / 1px;
+                radius-y: (taper - 1px) / 1px;
+                large-arc: false;
+                sweep: true;
+            }
+
+            Close { }
+
+            // Derecha: espejo de la izquierda.
             MoveTo {
                 x: w / 1px;
                 y: (body + taper) / 1px;
@@ -117,14 +253,14 @@ export component StatusBarWindow inherits Window {
 
             LineTo {
                 x: (w - taper) / 1px;
-                y: (body + 2px) / 1px;
+                y: (body + 1px) / 1px;
             }
 
             ArcTo {
-                x: (w - 2px) / 1px;
+                x: (w - 1px) / 1px;
                 y: (body + taper) / 1px;
-                radius-x: (taper - 2px) / 1px;
-                radius-y: (taper - 2px) / 1px;
+                radius-x: (taper - 1px) / 1px;
+                radius-y: (taper - 1px) / 1px;
                 large-arc: false;
                 sweep: true;
             }
