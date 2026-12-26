@@ -45,6 +45,7 @@ export component BatteryWidget {
 
                 // Número sobre la pista: se ve en la parte que aún no se llenó.
                 Text {
+                    x: 0.2px;
                     width: 100%;
                     height: 100%;
                     text: "\{BatteryAdapter.level}";
@@ -69,6 +70,7 @@ export component BatteryWidget {
                 // Número sobre el nivel, recortado al ancho lleno para que el
                 // texto cambie de color justo donde termina el relleno.
                 Text {
+                    x: 0.2px;
                     width: root.body-w;
                     height: 100%;
                     text: "\{BatteryAdapter.level}";
