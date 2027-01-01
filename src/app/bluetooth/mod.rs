@@ -10,6 +10,7 @@ use crate::services::bluetooth::{self, DeviceRow, Snapshot};
 use crate::services::publisher::Publisher;
 use dbus::blocking::Connection;
 use dbus::blocking::stdintf::org_freedesktop_dbus::Properties;
+use dbus::arg::AppendAll;
 use slint::ComponentHandle;
 use slint::Model;
 use std::cell::RefCell;
@@ -28,8 +29,12 @@ const RESYNC_INTERVAL: Duration = Duration::from_secs(30);
 const SCAN_POLL: Duration = Duration::from_secs(1);
 /// Suelo entre dos lecturas seguidas aunque lleguen ráfagas de señales.
 const MIN_READ_GAP: Duration = Duration::from_millis(200);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+const PAIR_TIMEOUT: Duration = Duration::from_secs(40);
 const ERROR_VISIBLE: Duration = Duration::from_secs(4);
+const AGENT_PATH: &str = "/org/barrita/agent";
+const AGENT_IFACE: &str = "org.bluez.Agent1";
+const AGENT_MANAGER_IFACE: &str = "org.bluez.AgentManager1";
 
 #[derive(Debug)]
 pub enum Action {
@@ -339,7 +344,10 @@ fn action_loop(
     while let Ok(action) = rx.recv() {
         if conn.is_none() {
             match Connection::new_system() {
-                Ok(c) => conn = Some(c),
+                Ok(c) => {
+                    register_agent(&c);
+                    conn = Some(c);
+                }
                 Err(e) => {
                     log::warn!("[bluetooth] actions: cannot connect to D-Bus: {e}");
                     set_error(&ctrl, "Sin conexión con BlueZ");
@@ -360,6 +368,10 @@ fn action_loop(
                 if let Err(e) = proxy.set(bluetooth::ADAPTER_IFACE, "Powered", on) {
                     log::warn!("[bluetooth] set Powered={on}: {e}");
                     set_error(&ctrl, "No se pudo cambiar el estado");
+                } else if on {
+                    // Encender el adaptador lo deja con Pairable=false: sin
+                    // eso el kernel no guarda la clave de los emparejamientos.
+                    ensure_pairable(c, adapter.as_str());
                 }
             }
             Action::SetScan(on) => {
@@ -402,9 +414,7 @@ fn action_loop(
             }
             Action::Connect(path) => {
                 set_busy(&ctrl, &path);
-                let proxy = c.with_proxy(bluetooth::BLUEZ_SERVICE, path.as_str(), CONNECT_TIMEOUT);
-                let res: Result<(), dbus::Error> =
-                    proxy.method_call(bluetooth::DEVICE_IFACE, "Connect", ());
+                let res = connect_device(c, &path);
                 set_busy(&ctrl, "");
                 if let Err(e) = res {
                     log::warn!("[bluetooth] connect {path}: {e}");
@@ -424,6 +434,165 @@ fn action_loop(
             }
         }
     }
+}
+
+/// Registra el agente de emparejamiento en la conexión del hilo de acciones.
+/// BlueZ usa el agente del mismo remitente D-Bus que llama a `Pair`; por eso
+/// se registra aquí y no en otro hilo. Capability `NoInputNoOutput`: los
+/// audífonos usan Just Works y no piden PIN ni confirmación en pantalla.
+fn register_agent(conn: &Connection) {
+    let proxy = conn.with_proxy(bluetooth::BLUEZ_SERVICE, "/org/bluez", bluetooth::DBUS_TIMEOUT);
+    let res: Result<(), dbus::Error> = proxy.method_call(
+        AGENT_MANAGER_IFACE,
+        "RegisterAgent",
+        (AGENT_PATH, "NoInputNoOutput"),
+    );
+    match res {
+        Ok(()) => {
+            let res: Result<(), dbus::Error> = proxy.method_call(
+                AGENT_MANAGER_IFACE,
+                "RequestDefaultAgent",
+                (AGENT_PATH,),
+            );
+            if let Err(e) = res {
+                log::debug!("[bluetooth] RequestDefaultAgent: {e}");
+            }
+            log::info!("[bluetooth] pairing agent registered");
+        }
+        Err(e) => log::warn!("[bluetooth] RegisterAgent: {e}"),
+    }
+}
+
+/// El adaptador solo guarda la clave del emparejamiento (`Bonded`) si
+/// `Pairable` está activo. Con `AlwaysPairable=false` (por defecto en BlueZ)
+/// el adaptador arranca y se enciende con `Pairable=false`; el emparejamiento
+/// funciona en la sesión (`Paired=true`) pero se pierde al apagar el
+/// Bluetooth. Se activa antes de emparejar y al encender el adaptador.
+fn ensure_pairable(conn: &Connection, adapter: &str) {
+    let proxy = conn.with_proxy(bluetooth::BLUEZ_SERVICE, adapter, bluetooth::DBUS_TIMEOUT);
+    if let Err(e) = proxy.set(bluetooth::ADAPTER_IFACE, "Pairable", true) {
+        log::debug!("[bluetooth] set Pairable=true: {e}");
+    }
+}
+
+/// Si el dispositivo no tiene el emparejamiento guardado lo empareja primero
+/// y luego conecta.
+fn connect_device(conn: &Connection, path: &str) -> Result<(), dbus::Error> {
+    let proxy = conn.with_proxy(bluetooth::BLUEZ_SERVICE, path, bluetooth::DBUS_TIMEOUT);
+    let paired: bool = proxy.get(bluetooth::DEVICE_IFACE, "Paired").unwrap_or(false);
+    // BlueZ >= 5.65: `Bonded` es la clave guardada en disco; un `Paired`
+    // sin `Bonded` se pierde al apagar el adaptador. En versiones viejas no
+    // existe la propiedad y se usa `Paired`.
+    let bonded = proxy
+        .get::<bool>(bluetooth::DEVICE_IFACE, "Bonded")
+        .unwrap_or(paired);
+
+    if !bonded {
+        if let Some((adapter, _)) = path.rsplit_once('/') {
+            ensure_pairable(conn, adapter);
+        }
+        // Device1.Pair no lleva argumentos en BlueZ (sin firma); pasar un
+        // diccionario de opciones devuelve "Method Pair with signature
+        // a{sv} ... doesn't exist".
+        match call_with_agent(conn, path, bluetooth::DEVICE_IFACE, "Pair", (), PAIR_TIMEOUT) {
+            Ok(_) => {
+                let paired_now: bool = proxy.get(bluetooth::DEVICE_IFACE, "Paired").unwrap_or(false);
+                let bonded_now = proxy
+                    .get::<bool>(bluetooth::DEVICE_IFACE, "Bonded")
+                    .unwrap_or(paired_now);
+                if !bonded_now {
+                    log::warn!(
+                        "[bluetooth] pair {path}: pairing not stored (Paired={paired_now}, Bonded={bonded_now})"
+                    );
+                    return Err(dbus::Error::new_custom(
+                        "org.barrita.Error.NotBonded",
+                        "pairing not stored",
+                    ));
+                }
+                let _: Result<(), dbus::Error> =
+                    proxy.set(bluetooth::DEVICE_IFACE, "Trusted", true);
+            }
+            // Ya estaba emparejado aunque la propiedad aún no se hubiera
+            // actualizado: se sigue con Connect.
+            Err(e) if e.name() == Some("org.bluez.Error.AlreadyExists") => {}
+            Err(e) => return Err(e),
+        }
+    }
+
+    call_with_agent(
+        conn,
+        path,
+        bluetooth::DEVICE_IFACE,
+        "Connect",
+        (),
+        CONNECT_TIMEOUT,
+    )?;
+    Ok(())
+}
+
+/// Llama a BlueZ sin bloquear la atención al agente: mientras espera la
+/// respuesta bombea el canal y contesta los callbacks de `org.bluez.Agent1`.
+/// `send_with_reply_and_block` descartaría esas llamadas entrantes y el
+/// emparejamiento fallaría con "Authentication attempt without agent".
+fn call_with_agent(
+    conn: &Connection,
+    path: &str,
+    iface: &str,
+    member: &str,
+    args: impl AppendAll,
+    timeout: Duration,
+) -> Result<dbus::Message, dbus::Error> {
+    let msg = dbus::Message::call_with_args(bluetooth::BLUEZ_SERVICE, path, iface, member, args);
+    let serial = conn
+        .channel()
+        .send(msg)
+        .map_err(|_| dbus::Error::new_failed("cannot send D-Bus message"))?;
+    let deadline = Instant::now() + timeout;
+
+    loop {
+        while let Some(mut incoming) = conn.channel().pop_message() {
+            if incoming.get_reply_serial() == Some(serial) {
+                if let Err(e) = incoming.as_result() {
+                    return Err(e);
+                }
+                return Ok(incoming);
+            }
+            if incoming.msg_type() == dbus::MessageType::MethodCall {
+                if let Some(reply) = agent_reply(&incoming) {
+                    let _ = conn.channel().send(reply);
+                }
+            }
+        }
+
+        if Instant::now() >= deadline {
+            return Err(dbus::Error::new_custom(
+                "org.freedesktop.DBus.Error.Timeout",
+                "timed out waiting for BlueZ",
+            ));
+        }
+        let wait = deadline
+            .saturating_duration_since(Instant::now())
+            .min(Duration::from_millis(100));
+        if conn.channel().read_write(Some(wait)).is_err() {
+            return Err(dbus::Error::new_failed("D-Bus disconnected"));
+        }
+    }
+}
+
+/// Respuestas del agente: acepta emparejamientos y autorizaciones sin pedir
+/// interacción. Con `NoInputNoOutput` los audífonos no llaman a los métodos
+/// de PIN/passkey, pero se contestan igual por si un dispositivo antiguo lo pide.
+fn agent_reply(m: &dbus::Message) -> Option<dbus::Message> {
+    let iface = m.interface()?;
+    let member = m.member()?;
+    if &*iface != AGENT_IFACE {
+        return dbus::channel::default_reply(m);
+    }
+    Some(match &*member {
+        "RequestPinCode" => m.method_return().append1(String::new()),
+        "RequestPasskey" => m.method_return().append1(0u32),
+        _ => m.method_return(),
+    })
 }
 
 /// El hilo de estado publica la ruta del adaptador en la primera lectura: si
@@ -446,8 +615,13 @@ fn connect_error(e: &dbus::Error) -> &'static str {
         "org.bluez.Error.AuthenticationFailed" | "org.bluez.Error.AuthenticationCanceled" => {
             "Autenticación fallida"
         }
+        "org.bluez.Error.AuthenticationRejected" | "org.bluez.Error.AgentNotReady" => {
+            "Emparejamiento rechazado"
+        }
         "org.bluez.Error.NotAvailable" | "org.bluez.Error.NotReady" => "Dispositivo no disponible",
         "org.bluez.Error.InProgress" => "Operación en curso",
+        "org.barrita.Error.NotBonded" => "Emparejamiento no guardado",
+        "org.freedesktop.DBus.Error.Timeout" => "Tiempo de espera agotado",
         _ => "No se pudo conectar",
     }
 }

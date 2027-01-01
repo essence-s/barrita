@@ -118,11 +118,19 @@ pub fn read(conn: &Connection) -> Snapshot {
         };
 
         let connected = bool_prop(props, "Connected");
-        let paired = bool_prop(props, "Paired") || bool_prop(props, "Trusted");
+        // `Bonded` es la clave guardada en disco; `Paired` sin `Bonded` se
+        // pierde al apagar el adaptador. En BlueZ < 5.65 no existe `Bonded`
+        // y se usa `Paired`. `Trusted` solo marca confianza.
+        let paired = if props.contains_key("Bonded") {
+            bool_prop(props, "Bonded")
+        } else {
+            bool_prop(props, "Paired")
+        };
+        let trusted = bool_prop(props, "Trusted");
         state.connected |= connected;
 
         let present = int_prop(props, "RSSI").is_some();
-        if !(connected || paired || (state.discovering && present)) {
+        if !(connected || paired || trusted || (state.discovering && present)) {
             continue;
         }
 

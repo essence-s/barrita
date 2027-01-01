@@ -119,7 +119,7 @@ component DeviceRow inherits Rectangle {
         }
 
         Text {
-            text: root.busy ? "Esperando…" : (data.connected ? "Desconectar" : (data.battery >= 0 ? "\{data.battery}%" : ""));
+            text: root.busy ? "Esperando…" : (data.connected ? "Desconectar" : (!data.paired ? "Emparejar" : (data.battery >= 0 ? "\{data.battery}%" : "")));
             font-family: Theme.font-family;
             font-size: 11px;
             color: Theme.on-surface-variant;

@@ -85,10 +85,29 @@ El tile de Bluetooth de Quick Settings abre `BluetoothPage`, que sustituye al
   cerrar el panel. Mientras descubre se relee como mucho 1/s (`SCAN_POLL`); en
   reposo 30s. Entre lecturas, suelo de 200ms (`MIN_READ_GAP`) aunque lleguen
   ráfagas de señales.
+- **Guardar el emparejamiento exige `Pairable`.** Con `AlwaysPairable=false`
+  (por defecto) el adaptador arranca con `Pairable=false`: `Pair` responde OK y
+  `Paired=true`, pero el kernel devuelve `store_hint=0` y no guarda la clave
+  (`Bonded=false`); al apagar el Bluetooth el dispositivo queda desemparejado
+  y el siguiente intento da `AuthenticationRejected`. Antes de emparejar (y
+  al encender el adaptador) se pone `Pairable=true`. Un emparejamiento solo
+  cuenta como bueno si `Bonded=true` (fallback a `Paired` en BlueZ < 5.65);
+  `services/bluetooth.rs` lee `Bonded` para la fila. `Trusted` no implica
+  clave guardada.
 - **RSSI no se muestra**: cambia en cada beacon y reescribiría el modelo en
   bucle. Solo se usa como pista de presencia (sin anuncio y sin emparejar, el
   dispositivo no está disponible). El modelo se actualiza por diff de filas
   para no perder el scroll.
+- **Emparejamiento con agente propio.** El hilo de acciones registra un agente
+  `org.bluez.Agent1` (`NoInputNoOutput`, `RequestDefaultAgent`) en su propia
+  conexión: BlueZ usa el agente del mismo remitente D-Bus que llama a `Pair`.
+  `Connect` empareja primero si `Paired` es falso (y marca `Trusted`), luego
+  conecta. Las llamadas `Pair`/`Connect` usan `call_with_agent`, que bombea el
+  canal para contestar los callbacks del agente; `send_with_reply_and_block`
+  los descartaría y fallaría con "Authentication attempt without agent".
+- **`Emparejado` = `Paired`, no `Trusted`.** `Trusted` solo marca confianza;
+  un dispositivo con solo `Trusted` aparece como "Disponible" y al pulsarlo
+  se empareja de verdad.
 
 ## Servicios (`src/services/`) — lectores agnósticos de Slint
 
